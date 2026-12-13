@@ -94,7 +94,7 @@ module Knocker
       0b111_100_111_001_111, 0b111_100_111_101_111, 0b111_001_001_001_001, 0b111_101_111_101_111
     ]
     COLUMNS = 4
-    LEVELS = { 'idle' => 0x68, 'working' => 0x78, 'done' => 0xA0, 'waiting' => 0xA0 }
+    LEVELS = { 'idle' => 0x80, 'working' => 0x90, 'done' => 0xC0, 'waiting' => 0xC0 }
 
     def initialize(matrix)
       @matrix = matrix
@@ -107,9 +107,9 @@ module Knocker
       TAB_COUNT.times do |tab|
         next unless tabs.present?(tab)
         state = tabs.state(tab)
-        digit(tab, LEVELS[state] || 0x68) unless state == 'waiting' && !blink
+        digit(tab, LEVELS[state] || 0x80) unless state == 'waiting' && !blink
       end
-      @matrix.draw_rect(left(chosen), top(chosen) + 5, 3, 1, 0x80)
+      @matrix.draw_rect(left(chosen), top(chosen) + 5, 3, 1, 0xA0)
       @matrix.draw_rect(15, 0, 1, 15, 0x80) if dictating
       @matrix.blit
       @matrix.show
