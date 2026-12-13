@@ -102,7 +102,7 @@ module Knocker
     # A working tab glows between these, like the lock of Open Treasure:
     # it stays at the low end for a while, rises and comes back
     GLOW_LOW = 0x80
-    # Too dim to read as a digit, which is what a wavering bar wants
+    # Too dim to read as a digit, which is what a glowing bar wants
     BAR_LOW = 0x40
     GLOW_HIGH = 0xE0
     GLOW_FRAMES = 93
@@ -135,12 +135,10 @@ module Knocker
       @matrix.show
     end
 
-    # The bar at the right edge wavers while dictation is on: the glow
-    # climbs it, five pieces of three rows each
+    # The bar at the right edge glows slowly, all of it together, while
+    # dictation is on
     def draw_dictation_bar(frame)
-      5.times do |piece|
-        @matrix.draw_rect(15, 12 - piece * 3, 1, 3, glow(frame - piece * 12, BAR_LOW, BRIGHT))
-      end
+      @matrix.draw_rect(15, 0, 1, 15, glow(frame, BAR_LOW, BRIGHT))
     end
 
     # Three dots in the middle, the glow passing slowly from left to right:
