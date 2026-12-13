@@ -42,9 +42,9 @@ module Knocker
     # of 20 ms each as pressing a key twice
     def self.tap(modifier, keycode)
       USB::HID.keyboard_send(modifier, keycode)
-      sleep_ms 100
+      sleep_ms 150
       USB::HID.keyboard_release
-      sleep_ms 100
+      sleep_ms 160
     end
 
     def self.toggle_dictation
