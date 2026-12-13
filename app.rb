@@ -141,7 +141,7 @@ module Knocker
     # bottom, and a bright spot with soft edges climbs it again and again.
     # Positions are in sixteenths of a row
     def draw_dictation_bar(frame)
-      spot = BAR_LENGTH + BAR_MARGIN - (frame * 4) % (BAR_LENGTH + BAR_MARGIN * 2)
+      spot = BAR_LENGTH + BAR_MARGIN - (frame * 6) % (BAR_LENGTH + BAR_MARGIN * 2)
       BAR_ROWS.times do |row|
         distance = row * 16 - spot
         distance = -distance if distance < 0
