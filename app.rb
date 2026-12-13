@@ -198,6 +198,7 @@ module Knocker
     TUNES = ['egeg', 'fafa', 'gbgb', 'a>c<a>c', 'b>d<b>d', '>cece', '>dfdf', '>egeg']
     # The digits are in two rows of four, so up and down move by four
     FRAMES_TO_TRUST_A_PRESS = 120
+    FRAMES_BETWEEN_PRESSES = 15
     STEPS = { left: TAB_COUNT - 1, right: 1, up: TAB_COUNT - 4, down: 4 }
 
     def initialize
@@ -214,6 +215,7 @@ module Knocker
       @sound_started_at = 0
       @loaded = false
       @toggled_at = -FRAMES_TO_TRUST_A_PRESS
+      @pressed_at = -FRAMES_BETWEEN_PRESSES
     end
 
     def run
@@ -302,11 +304,13 @@ module Knocker
 
     def handle_buttons
       @buttons.each_press do |name|
-        case name
-        when :a
-          toggle_dictation
-        when :b
-          send_words
+        if name == :a || name == :b
+          # Sending the keys takes over half a second, and a second press
+          # comes in from that time: the bounce of letting go, or a finger
+          # that did not see anything happen. It would undo the first
+          next if @frame - @pressed_at < FRAMES_BETWEEN_PRESSES
+          name == :a ? toggle_dictation : send_words
+          @pressed_at = @frame
         else
           choose(STEPS[name])
         end
