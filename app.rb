@@ -94,7 +94,7 @@ module Knocker
       0b111_100_111_001_111, 0b111_100_111_101_111, 0b111_001_001_001_001, 0b111_101_111_101_111
     ]
     COLUMNS = 4
-    LEVELS = { 'idle' => 0x06, 'working' => 0x18, 'done' => 0xFF, 'waiting' => 0xFF }
+    LEVELS = { 'idle' => 0x06, 'working' => 0x18, 'done' => 0x80, 'waiting' => 0x80 }
 
     def initialize(matrix)
       @matrix = matrix
@@ -110,7 +110,7 @@ module Knocker
         digit(tab, LEVELS[state] || 0x06) unless state == 'waiting' && !blink
       end
       @matrix.draw_rect(left(chosen), top(chosen) + 5, 3, 1, 0x60)
-      @matrix.draw_rect(15, 0, 1, 15, blink ? 0xFF : 0x40) if dictating
+      @matrix.draw_rect(15, 0, 1, 15, 0x80) if dictating
       @matrix.blit
       @matrix.show
     end
@@ -218,10 +218,6 @@ module Knocker
         end
       end
     end
-  end
-end
-
-Knocker::App.new.run
 
     # Moves on past the tabs Claude Code is not in
     def choose(step)
@@ -235,3 +231,7 @@ Knocker::App.new.run
       Keyboard.choose_tab(tab)
       @tabs.seen(tab)
     end
+  end
+end
+
+Knocker::App.new.run
