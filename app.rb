@@ -1,14 +1,13 @@
 # Knocker: an Adventure Board that is the way in to Claude Code.
 #
-#   A            start or stop dictation (right Command twice)
-#   B            Enter
-#   left, right  choose a tab (Command and a digit), up to 8
-#   up           go to the tab whose number is on the LEDs
+#   A      start or stop dictation (right Command twice)
+#   B      Enter
+#   D-pad  choose a tab (Command and a digit), up to 8
 #
 # The Mac sends lines such as "tab2 done" over the serial port. A state is
-# working, waiting (for a permission), done or idle. When a tab is waiting for
-# a person (done or waiting), its number fills the LEDs and a sound plays.
-# A working tab is only a faint dot on the bottom row.
+# working, waiting (for the person, in the middle of a task), done or idle.
+# The LEDs show the digits 1 to 8, four to a row. A done tab is bright, a
+# waiting tab blinks and the rest are dim.
 #
 # Compiling this on the board runs out of memory, so compile it on the Mac
 # and put it in /home as app.mrb:
@@ -72,18 +71,8 @@ module Knocker
       [tab, state]
     end
 
-    def working?(tab)
-      @states[tab] == 'working'
-    end
-
-    def permission?(tab)
-      @states[tab] == 'waiting'
-    end
-
-    def waiting_for_person
-      tabs = []
-      TAB_COUNT.times { |tab| tabs << tab if @states[tab] == 'done' || @states[tab] == 'waiting' }
-      tabs
+    def state(tab)
+      @states[tab]
     end
 
     def seen(tab)
@@ -92,30 +81,27 @@ module Knocker
   end
 
   class Display
-    # 3 by 5 dots a digit, three bits a row, top row first; drawn three times as large
+    # 3 by 5 dots a digit, three bits a row, top row first
     DIGITS = [
       0b010_110_010_010_111, 0b111_001_111_100_111, 0b111_001_111_001_111, 0b101_101_111_001_001,
       0b111_100_111_001_111, 0b111_100_111_101_111, 0b111_001_001_001_001, 0b111_101_111_101_111
     ]
+    COLUMNS = 4
+    LEVELS = { 'idle' => 0x06, 'working' => 0x18, 'done' => 0xFF, 'waiting' => 0xFF }
 
     def initialize(matrix)
       @matrix = matrix
       @matrix.brightness = 2
     end
 
-    def draw(tabs, frame, notice: nil, chosen: nil, dictating: false)
+    def draw(tabs, frame, chosen:, dictating:)
       @matrix.clear_drawing
       blink = (frame / 5) % 2 == 0
-      if notice
-        if tabs.permission?(notice)
-          digit(notice, 0xFF) if blink
-        else
-          digit(notice, (frame / 16) % 2 == 0 ? 0xFF : 0x70)
-        end
-      elsif chosen
-        digit(chosen, 0x30)
+      TAB_COUNT.times do |tab|
+        state = tabs.state(tab)
+        digit(tab, LEVELS[state] || 0x06) unless state == 'waiting' && !blink
       end
-      TAB_COUNT.times { |tab| @matrix.set_pixel(tab * 2, 15, 0x10) if tabs.working?(tab) }
+      @matrix.draw_rect(left(chosen), top(chosen) + 5, 3, 1, 0x60)
       @matrix.draw_rect(15, 0, 1, 15, blink ? 0xFF : 0x40) if dictating
       @matrix.blit
       @matrix.show
@@ -128,10 +114,18 @@ module Knocker
 
     private
 
+    def left(tab)
+      (tab % COLUMNS) * 4
+    end
+
+    def top(tab)
+      1 + (tab / COLUMNS) * 8
+    end
+
     def digit(tab, level)
       shape = DIGITS[tab]
       15.times do |i|
-        @matrix.draw_rect(3 + (i % 3) * 3, (i / 3) * 3, 3, 3, level) if (shape >> (14 - i)) & 1 == 1
+        @matrix.set_pixel(left(tab) + i % 3, top(tab) + i / 3, level) if (shape >> (14 - i)) & 1 == 1
       end
     end
   end
@@ -139,8 +133,8 @@ module Knocker
   class App
     # Each tab finishes on its own pitch
     TUNES = ['ce', 'df', 'eg', 'fa', 'gb', 'a>c', 'b>d', '>ce']
-    FRAMES_PER_NOTICE = 50
-    FRAMES_TO_SHOW_CHOICE = 40
+    # The digits are in two rows of four, so up and down move by four
+    STEPS = { left: TAB_COUNT - 1, right: 1, up: TAB_COUNT - 4, down: 4 }
 
     def initialize
       @display = Display.new(AdventureBoard.matrix)
@@ -148,7 +142,6 @@ module Knocker
       @speaker = AdventureBoard.speaker
       @tabs = Tabs.new
       @chosen = 0
-      @chosen_at = -FRAMES_TO_SHOW_CHOICE
       @dictating = false
       @frame = 0
       @input = ''
@@ -161,11 +154,8 @@ module Knocker
       puts 'ready'
       while @running
         read_serial
-        waiting = @tabs.waiting_for_person
-        notice = waiting.empty? ? nil : waiting[(@frame / FRAMES_PER_NOTICE) % waiting.size]
-        notice = nil if handle_buttons(notice)
-        chosen = @frame - @chosen_at < FRAMES_TO_SHOW_CHOICE ? @chosen : nil
-        @display.draw(@tabs, @frame, notice: notice, chosen: chosen, dictating: @dictating)
+        handle_buttons
+        @display.draw(@tabs, @frame, chosen: @chosen, dictating: @dictating)
         @frame += 1
         sleep_ms 30
       end
@@ -195,30 +185,20 @@ module Knocker
       @speaker.play_mml('t220 o4 l16 aa') if state == 'waiting'
     end
 
-    # Returns true when a tab was chosen
-    def handle_buttons(notice)
-      go = nil
+    def handle_buttons
       @buttons.each_press do |name|
         case name
-        when :left
-          go = (@chosen + TAB_COUNT - 1) % TAB_COUNT
-        when :right
-          go = (@chosen + 1) % TAB_COUNT
-        when :up
-          go = notice
         when :a
           Keyboard.toggle_dictation
           @dictating = !@dictating
         when :b
           Keyboard.enter
+        else
+          @chosen = (@chosen + STEPS[name]) % TAB_COUNT
+          Keyboard.choose_tab(@chosen)
+          @tabs.seen(@chosen)
         end
       end
-      return false unless go
-      @chosen = go
-      @chosen_at = @frame
-      Keyboard.choose_tab(go)
-      @tabs.seen(go)
-      true
     end
   end
 end
