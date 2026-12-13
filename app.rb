@@ -130,6 +130,17 @@ module Knocker
       @matrix.show
     end
 
+    # Three dots in the middle, the bright one moving along: nothing has
+    # come from the Mac yet
+    def draw_loading(frame)
+      @matrix.clear_drawing
+      3.times do |dot|
+        @matrix.draw_rect(3 + dot * 4, 7, 2, 2, (frame / 10) % 3 == dot ? BRIGHT : IDLE)
+      end
+      @matrix.blit
+      @matrix.show
+    end
+
     def clear
       @matrix.clear
       @matrix.show
@@ -181,6 +192,7 @@ module Knocker
       @running = true
       @sounding = false
       @sound_started_at = 0
+      @loaded = false
     end
 
     def run
@@ -191,7 +203,11 @@ module Knocker
         read_serial
         rest_speaker
         handle_buttons
-        @display.draw(@tabs, @frame, chosen: @chosen, dictating: @dictating)
+        if @loaded
+          @display.draw(@tabs, @frame, chosen: @chosen, dictating: @dictating)
+        else
+          @display.draw_loading(@frame)
+        end
         @frame += 1
         sleep_ms 30
       end
@@ -209,6 +225,7 @@ module Knocker
       @running = false if chunk.include?("\x03")
       @input << chunk
       while (i = @input.index("\n"))
+        @loaded = true
         changed = @tabs.update(@input[0, i])
         @input = @input[(i + 1)..] || ''
         announce(changed[0], changed[1]) if changed
