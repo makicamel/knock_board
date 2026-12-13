@@ -94,7 +94,14 @@ module Knocker
       0b111_100_111_001_111, 0b111_100_111_101_111, 0b111_001_001_001_001, 0b111_101_111_101_111
     ]
     COLUMNS = 4
-    LEVELS = { 'idle' => 0x80, 'working' => 0x90, 'done' => 0xC0, 'waiting' => 0xC0 }
+    IDLE = 0x80
+    BRIGHT = 0xFF
+    # A working tab glows between these, like the lock of Open Treasure:
+    # it stays at the low end for a while, rises and comes back
+    GLOW_LOW = 0x80
+    GLOW_HIGH = 0xE0
+    GLOW_FRAMES = 93
+    GLOW_LOW_FRAMES = 37
 
     def initialize(matrix)
       @matrix = matrix
@@ -106,8 +113,16 @@ module Knocker
       blink = (frame / 5) % 2 == 0
       TAB_COUNT.times do |tab|
         next unless tabs.present?(tab)
-        state = tabs.state(tab)
-        digit(tab, LEVELS[state] || 0x80) unless state == 'waiting' && !blink
+        case tabs.state(tab)
+        when 'working'
+          digit(tab, glow(frame))
+        when 'done'
+          digit(tab, BRIGHT)
+        when 'waiting'
+          digit(tab, BRIGHT) if blink
+        else
+          digit(tab, IDLE)
+        end
       end
       @matrix.draw_rect(left(chosen), top(chosen) + 5, 3, 1, 0xA0)
       @matrix.draw_rect(15, 0, 1, 15, 0x80) if dictating
@@ -121,6 +136,15 @@ module Knocker
     end
 
     private
+
+    def glow(frame)
+      phase = frame % GLOW_FRAMES
+      return GLOW_LOW if phase < GLOW_LOW_FRAMES
+      half = (GLOW_FRAMES - GLOW_LOW_FRAMES) / 2
+      phase -= GLOW_LOW_FRAMES
+      rise = phase < half ? phase : half * 2 - phase
+      GLOW_LOW + (GLOW_HIGH - GLOW_LOW) * rise / half
+    end
 
     def left(tab)
       (tab % COLUMNS) * 4
