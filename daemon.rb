@@ -105,7 +105,13 @@ module Knocker
       sleep 1 until (port = @given_port || Dir['/dev/cu.usbmodem*'].min) && File.exist?(port)
       # The board takes a while to start its app after it appears
       sleep 8
-      serial = File.open(port, File::RDWR | File::NOCTTY | File::NONBLOCK)
+      serial = begin
+        File.open(port, File::RDWR | File::NOCTTY | File::NONBLOCK)
+      rescue Errno::EBUSY, Errno::ENOENT, Errno::ENXIO
+        # Something else has the port, such as a serial console in a browser
+        puts "Cannot open #{port}. Trying again"
+        return open_serial
+      end
       # macOS restores the settings on close, so set them after opening
       system('stty', '-f', port, '115200', 'raw', '-echo', 'clocal') || abort('stty failed')
       serial.sync = true
