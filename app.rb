@@ -2,7 +2,11 @@
 #
 #   A      start or stop dictation (right Command twice)
 #   B      Enter
-#   D-pad  choose a tab (Command and a digit), up to 8
+#   D-pad  choose a tab, up to 8
+#
+# Choosing a tab prints a line such as "choose 2", and the daemon on the Mac
+# brings iTerm to the front and selects that tab. Sending Command and a digit
+# as keys would go to whichever app is in front.
 #
 # The Mac sends lines such as "tab2 done" over the serial port. A state is
 # working, waiting (for the person, in the middle of a task), done or idle.
@@ -32,7 +36,6 @@ module Knocker
 
   module Keyboard
     # Modifiers are bits in the HID report, not keycodes
-    COMMAND = 0x08
     RIGHT_COMMAND = 0x80
 
     def self.tap(modifier, keycode)
@@ -51,9 +54,6 @@ module Knocker
       tap(0, USB::HID::Keycode::KC_ENTER)
     end
 
-    def self.choose_tab(tab)
-      tap(COMMAND, USB::HID::Keycode::KC_1 + tab)
-    end
   end
 
   class Tabs
@@ -275,7 +275,7 @@ module Knocker
       end
       return unless @tabs.present?(tab)
       @chosen = tab
-      Keyboard.choose_tab(tab)
+      puts "choose #{tab + 1}"
       @tabs.seen(tab)
     end
   end

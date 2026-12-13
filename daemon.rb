@@ -29,6 +29,7 @@ module Knocker
       @given_port = port
       @here = []
       @reported = []
+      @heard = +''
     end
 
     def run
@@ -50,6 +51,21 @@ module Knocker
 
     private
 
+    # What the board prints. "choose 2" asks for iTerm in front with its
+    # second tab selected
+    def hear(text)
+      print text
+      @heard << text
+      while (i = @heard.index("\n"))
+        line = @heard[0, i].strip
+        @heard = @heard[(i + 1)..]
+        tab = line[/\Achoose (\d)\z/, 1]
+        next unless tab
+        script = "tell application \"iTerm2\"\nactivate\ntell tab #{tab} of current window to select\nend tell"
+        system('osascript', '-e', script, err: File::NULL, out: File::NULL)
+      end
+    end
+
     def relay(fifo, serial)
       looked_at = Time.at(0)
       loop do
@@ -59,7 +75,7 @@ module Knocker
         end
         readable, = IO.select([fifo, serial], nil, nil, 1)
         next unless readable
-        print serial.read_nonblock(4096, exception: false).to_s if readable.include?(serial)
+        hear(serial.read_nonblock(4096, exception: false).to_s) if readable.include?(serial)
         next unless readable.include?(fifo)
         line = resolve(fifo.gets)
         next unless line
