@@ -164,7 +164,7 @@ module Knocker
 
   class App
     # Each tab finishes on its own pitch
-    TUNES = ['ce', 'df', 'eg', 'fa', 'gb', 'a>c', 'b>d', '>ce']
+    TUNES = ['ceg', 'dfa', 'egb', 'fa>c', 'gb>d', 'a>ce', 'b>df', '>ceg']
     # The digits are in two rows of four, so up and down move by four
     STEPS = { left: TAB_COUNT - 1, right: 1, up: TAB_COUNT - 4, down: 4 }
 
@@ -216,9 +216,10 @@ module Knocker
 
     def announce(tab, state)
       mml = TUNES[tab] if state == 'done'
-      mml = '<aa' if state == 'waiting'
+      mml = '<aaa' if state == 'waiting'
       return unless mml
-      @speaker.play_mml('t220 o5 l16 ' + mml)
+      # The rest gives the amplifier time to come on before the first note
+      @speaker.play_mml('t160 o5 l8 r ' + mml)
       @sounding = true
       @sound_started_at = @frame
     end
@@ -227,7 +228,7 @@ module Knocker
     # soon as the sound is over
     def rest_speaker
       # playing? is false until the player has had a turn, so give it time
-      return if !@sounding || @frame - @sound_started_at < 30 || @speaker.playing?
+      return if !@sounding || @frame - @sound_started_at < 60 || @speaker.playing?
       @speaker.stop
       @sounding = false
     end
