@@ -38,13 +38,14 @@ module Knocker
     # Modifiers are bits in the HID report, not keycodes
     RIGHT_COMMAND = 0x80
 
-    # As long as a finger would hold it. macOS does not take two presses
-    # of 20 ms each as pressing a key twice
+    # As long as a finger would hold it, measured on the Mac keyboard.
+    # macOS did not take two presses of 20 ms each as pressing a key twice,
+    # and took two of 100 ms only some of the time
     def self.tap(modifier, keycode)
       USB::HID.keyboard_send(modifier, keycode)
-      sleep_ms 150
-      USB::HID.keyboard_release
       sleep_ms 160
+      USB::HID.keyboard_release
+      sleep_ms 150
     end
 
     def self.toggle_dictation
@@ -101,6 +102,8 @@ module Knocker
     # A working tab glows between these, like the lock of Open Treasure:
     # it stays at the low end for a while, rises and comes back
     GLOW_LOW = 0x80
+    # Too dim to read as a digit, which is what a wavering bar wants
+    BAR_LOW = 0x40
     GLOW_HIGH = 0xE0
     GLOW_FRAMES = 93
     GLOW_LOW_FRAMES = 37
@@ -136,7 +139,7 @@ module Knocker
     # climbs it, five pieces of three rows each
     def draw_dictation_bar(frame)
       5.times do |piece|
-        @matrix.draw_rect(15, 12 - piece * 3, 1, 3, glow(frame - piece * 12))
+        @matrix.draw_rect(15, 12 - piece * 3, 1, 3, glow(frame - piece * 12, BAR_LOW, BRIGHT))
       end
     end
 
@@ -158,13 +161,13 @@ module Knocker
 
     private
 
-    def glow(frame)
+    def glow(frame, low = GLOW_LOW, high = GLOW_HIGH)
       phase = frame % GLOW_FRAMES
-      return GLOW_LOW if phase < GLOW_LOW_FRAMES
+      return low if phase < GLOW_LOW_FRAMES
       half = (GLOW_FRAMES - GLOW_LOW_FRAMES) / 2
       phase -= GLOW_LOW_FRAMES
       rise = phase < half ? phase : half * 2 - phase
-      GLOW_LOW + (GLOW_HIGH - GLOW_LOW) * rise / half
+      low + (high - low) * rise / half
     end
 
     def left(tab)
