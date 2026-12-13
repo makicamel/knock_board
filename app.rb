@@ -218,6 +218,17 @@ module Knocker
 
     private
 
+    # The dictation bar follows the Mac, which knows when dictation ends by
+    # itself. Counting presses of A went out of step
+    def hear(line)
+      if line.start_with?('microphone ')
+        @dictating = line.end_with?('on')
+        return
+      end
+      changed = @tabs.update(line)
+      announce(changed[0], changed[1]) if changed
+    end
+
     def read_serial
       chunk = STDIN.read_nonblock(32)
       return if chunk.nil? || chunk.empty?
@@ -226,9 +237,8 @@ module Knocker
       @input << chunk
       while (i = @input.index("\n"))
         @loaded = true
-        changed = @tabs.update(@input[0, i])
+        hear(@input[0, i].strip)
         @input = @input[(i + 1)..] || ''
-        announce(changed[0], changed[1]) if changed
       end
     end
 
@@ -257,7 +267,6 @@ module Knocker
         case name
         when :a
           Keyboard.toggle_dictation
-          @dictating = !@dictating
         when :b
           Keyboard.enter
         else
