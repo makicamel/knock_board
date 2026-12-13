@@ -164,7 +164,8 @@ module Knocker
 
   class App
     # Each tab finishes on its own pitch
-    TUNES = ['ceg', 'dfa', 'egb', 'fa>c', 'gb>d', 'a>ce', 'b>df', '>ceg']
+    # Three quick notes up and one held: each tab starts a step higher
+    TUNES = ['ceg>c4', 'dfa>d4', 'egb>e4', 'fa>cf4', 'gb>dg4', 'a>cea4', 'b>dfb4', '>ceg>c4']
     # The digits are in two rows of four, so up and down move by four
     STEPS = { left: TAB_COUNT - 1, right: 1, up: TAB_COUNT - 4, down: 4 }
 
@@ -216,10 +217,11 @@ module Knocker
 
     def announce(tab, state)
       mml = TUNES[tab] if state == 'done'
-      mml = '<aaa' if state == 'waiting'
+      mml = '<a8a8a8' if state == 'waiting'
       return unless mml
+      # A triangle wave (@1) at half volume, so that it does not startle.
       # The rest gives the amplifier time to come on before the first note
-      @speaker.play_mml('t160 o5 l8 r ' + mml)
+      @speaker.play_mml('@1 v8 t160 o5 l16 r8 ' + mml)
       @sounding = true
       @sound_started_at = @frame
     end
