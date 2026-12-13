@@ -102,8 +102,9 @@ module Knocker
     # A working tab glows between these, like the lock of Open Treasure:
     # it stays at the low end for a while, rises and comes back
     GLOW_LOW = 0x80
-    # Too dim to read as a digit, which is what a glowing bar wants
-    BAR_LOW = 0x40
+    BAR_LENGTH = 14 * 16
+    # How far past each end the spot goes, so that it fades in and out
+    BAR_MARGIN = 64
     GLOW_HIGH = 0xE0
     GLOW_FRAMES = 93
     GLOW_LOW_FRAMES = 37
@@ -135,10 +136,17 @@ module Knocker
       @matrix.show
     end
 
-    # The bar at the right edge glows slowly, all of it together, while
-    # dictation is on
+    # While dictation is on the bar at the right edge is lit from top to
+    # bottom, and a bright spot with soft edges climbs it again and again.
+    # Positions are in sixteenths of a row
     def draw_dictation_bar(frame)
-      @matrix.draw_rect(15, 0, 1, 15, glow(frame, BAR_LOW, BRIGHT))
+      spot = BAR_LENGTH + BAR_MARGIN - (frame * 4) % (BAR_LENGTH + BAR_MARGIN * 2)
+      15.times do |row|
+        distance = row * 16 - spot
+        distance = -distance if distance < 0
+        level = BRIGHT - distance * 2
+        @matrix.set_pixel(15, row, level < IDLE ? IDLE : level)
+      end
     end
 
     # Three dots in the middle, the glow passing slowly from left to right:
@@ -159,13 +167,13 @@ module Knocker
 
     private
 
-    def glow(frame, low = GLOW_LOW, high = GLOW_HIGH)
+    def glow(frame)
       phase = frame % GLOW_FRAMES
-      return low if phase < GLOW_LOW_FRAMES
+      return GLOW_LOW if phase < GLOW_LOW_FRAMES
       half = (GLOW_FRAMES - GLOW_LOW_FRAMES) / 2
       phase -= GLOW_LOW_FRAMES
       rise = phase < half ? phase : half * 2 - phase
-      low + (high - low) * rise / half
+      GLOW_LOW + (GLOW_HIGH - GLOW_LOW) * rise / half
     end
 
     def left(tab)
