@@ -102,7 +102,8 @@ module Knocker
     # A working tab glows between these, like the lock of Open Treasure:
     # it stays at the low end for a while, rises and comes back
     GLOW_LOW = 0x80
-    BAR_LENGTH = 14 * 16
+    BAR_ROWS = 16
+    BAR_LENGTH = (BAR_ROWS - 1) * 16
     # How far past each end the spot goes, so that it fades in and out
     BAR_MARGIN = 32
     GLOW_HIGH = 0xE0
@@ -141,7 +142,7 @@ module Knocker
     # Positions are in sixteenths of a row
     def draw_dictation_bar(frame)
       spot = BAR_LENGTH + BAR_MARGIN - (frame * 4) % (BAR_LENGTH + BAR_MARGIN * 2)
-      15.times do |row|
+      BAR_ROWS.times do |row|
         distance = row * 16 - spot
         distance = -distance if distance < 0
         level = BRIGHT - distance * 4
