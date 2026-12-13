@@ -26,7 +26,7 @@ module Knocker
     APPLESCRIPT
 
     def initialize(port)
-      @port = port || Dir['/dev/cu.usbmodem*'].min || abort('No board found')
+      @given_port = port
       @here = []
       @reported = []
     end
@@ -34,10 +34,23 @@ module Knocker
     def run
       $stdout.sync = true
       system('mkfifo', FIFO) unless File.pipe?(FIFO)
-      serial = open_serial
       # Read-write, so that the pipe stays open when no writer is left
       fifo = File.open(FIFO, File::RDWR)
-      puts "Sending to #{@port}. Ctrl-C to stop"
+      loop do
+        serial = open_serial
+        begin
+          relay(fifo, serial)
+        rescue Errno::ENXIO, Errno::EIO, IOError
+          # The board was unplugged or restarted
+          puts 'The board is gone. Waiting for it'
+          serial.close rescue nil
+        end
+      end
+    end
+
+    private
+
+    def relay(fifo, serial)
       looked_at = Time.at(0)
       loop do
         if SECONDS_BETWEEN_LOOKS <= Time.now - looked_at
@@ -54,8 +67,6 @@ module Knocker
         serial.syswrite(line)
       end
     end
-
-    private
 
     # A line from a background job has no tab. Take the tab Claude Code is
     # in that has never reported under its own number. With two such tabs
@@ -90,10 +101,15 @@ module Knocker
     end
 
     def open_serial
-      serial = File.open(@port, File::RDWR | File::NOCTTY | File::NONBLOCK)
+      port = nil
+      sleep 1 until (port = @given_port || Dir['/dev/cu.usbmodem*'].min) && File.exist?(port)
+      # The board takes a while to start its app after it appears
+      sleep 8
+      serial = File.open(port, File::RDWR | File::NOCTTY | File::NONBLOCK)
       # macOS restores the settings on close, so set them after opening
-      system('stty', '-f', @port, '115200', 'raw', '-echo', 'clocal') || abort('stty failed')
+      system('stty', '-f', port, '115200', 'raw', '-echo', 'clocal') || abort('stty failed')
       serial.sync = true
+      puts "Sending to #{port}. Ctrl-C to stop"
       serial
     end
   end
