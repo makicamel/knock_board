@@ -169,6 +169,8 @@ module Knocker
         @frame += 1
         sleep_ms 30
       end
+    ensure
+      # The amplifier stays on after a sound and hisses until it is stopped
       @speaker.stop
       @display.clear
     end
