@@ -37,7 +37,7 @@ module Knocker
       system('mkfifo', FIFO) unless File.pipe?(FIFO)
       # Read-write, so that the pipe stays open when no writer is left
       fifo = File.open(FIFO, File::RDWR)
-      watch_microphone
+      watch_dictation
       loop do
         serial = open_serial
         begin
@@ -67,9 +67,9 @@ module Knocker
       end
     end
 
-    # The helper writes "microphone on" and "microphone off" to the pipe
-    def watch_microphone
-      watcher = spawn('swift', File.join(__dir__, 'microphone.swift'), out: FIFO)
+    # The helper writes "dictation on" and "dictation off" to the pipe
+    def watch_dictation
+      watcher = spawn('swift', File.join(__dir__, 'dictation.swift'), out: FIFO)
       at_exit { Process.kill('TERM', watcher) rescue nil }
     end
 
@@ -86,9 +86,9 @@ module Knocker
         next unless readable.include?(fifo)
         line = resolve(fifo.gets)
         next unless line
-        # The microphone line repeats, so print it only when it changes
-        puts "-> #{line}" unless line == @microphone
-        @microphone = line if line.start_with?('microphone')
+        # The dictation line repeats, so print it only when it changes
+        puts "-> #{line}" unless line == @dictation
+        @dictation = line if line.start_with?('dictation')
         serial.syswrite(line)
       end
     end
@@ -98,7 +98,7 @@ module Knocker
     # this cannot tell them apart and takes the first
     def resolve(line)
       sender, state = line.split
-      return line if sender == 'microphone'
+      return line if sender == 'dictation'
       if sender == 'job'
         tab = (@here - @reported).first
         return nil unless tab
