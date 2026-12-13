@@ -104,7 +104,7 @@ module Knocker
     GLOW_LOW = 0x80
     BAR_LENGTH = 14 * 16
     # How far past each end the spot goes, so that it fades in and out
-    BAR_MARGIN = 64
+    BAR_MARGIN = 32
     GLOW_HIGH = 0xE0
     GLOW_FRAMES = 93
     GLOW_LOW_FRAMES = 37
@@ -144,7 +144,7 @@ module Knocker
       15.times do |row|
         distance = row * 16 - spot
         distance = -distance if distance < 0
-        level = BRIGHT - distance * 2
+        level = BRIGHT - distance * 4
         @matrix.set_pixel(15, row, level < IDLE ? IDLE : level)
       end
     end
