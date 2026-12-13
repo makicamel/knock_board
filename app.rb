@@ -130,12 +130,12 @@ module Knocker
       @matrix.show
     end
 
-    # Three dots in the middle, glowing slowly: nothing has come from the
-    # Mac yet
+    # Three dots in the middle, the glow passing slowly from left to right:
+    # nothing has come from the Mac yet
     def draw_loading(frame)
       @matrix.clear_drawing
       3.times do |dot|
-        @matrix.draw_rect(3 + dot * 4, 7, 2, 2, glow(frame))
+        @matrix.draw_rect(3 + dot * 4, 7, 2, 2, glow(frame - dot * 14))
       end
       @matrix.blit
       @matrix.show
