@@ -40,7 +40,7 @@ module Knocker
       loop do
         if SECONDS_BETWEEN_LOOKS <= Time.now - looked_at
           looked_at = Time.now
-          serial.syswrite(presence)
+          send_slowly(serial, presence)
         end
         readable, = IO.select([fifo, serial], nil, nil, 1)
         next unless readable
@@ -53,6 +53,15 @@ module Knocker
     end
 
     private
+
+    # The board reads a little every frame and drops what does not fit, so
+    # several lines at once lose all but the first
+    def send_slowly(serial, lines)
+      lines.each_line do |line|
+        serial.syswrite(line)
+        sleep 0.1
+      end
+    end
 
     # A line for every tab, here or gone. All of them every time, so that a
     # board that has just restarted catches up
