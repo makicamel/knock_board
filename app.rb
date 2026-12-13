@@ -1,7 +1,7 @@
 # Knocker: an Adventure Board that is the way in to Claude Code.
 #
 #   A      start or stop dictation (right Command twice)
-#   B      Enter
+#   B      Enter, ending dictation first when it is on
 #   D-pad  choose a tab, up to 8
 #
 # Choosing a tab prints a line such as "choose 2", and the daemon on the Mac
@@ -188,6 +188,7 @@ module Knocker
     # Two notes back and forth; each tab starts a step higher
     TUNES = ['egeg', 'fafa', 'gbgb', 'a>c<a>c', 'b>d<b>d', '>cece', '>dfdf', '>egeg']
     # The digits are in two rows of four, so up and down move by four
+    FRAMES_TO_TRUST_A_PRESS = 120
     STEPS = { left: TAB_COUNT - 1, right: 1, up: TAB_COUNT - 4, down: 4 }
 
     def initialize
@@ -203,6 +204,7 @@ module Knocker
       @sounding = false
       @sound_started_at = 0
       @loaded = false
+      @toggled_at = -FRAMES_TO_TRUST_A_PRESS
     end
 
     def run
@@ -228,11 +230,12 @@ module Knocker
 
     private
 
-    # The dictation bar follows the Mac, which knows when dictation ends by
-    # itself. Counting presses of A went out of step
+    # The dictation bar turns at once on a press, and the Mac, which knows
+    # when dictation ends by itself, puts it right. What the Mac says lags
+    # by a few seconds, so it is not heard just after a press
     def hear(line)
       if line.start_with?('dictation ')
-        @dictating = line.end_with?('on')
+        @dictating = line.end_with?('on') if FRAMES_TO_TRUST_A_PRESS <= @frame - @toggled_at
         return
       end
       changed = @tabs.update(line)
@@ -272,13 +275,29 @@ module Knocker
       @sounding = false
     end
 
+    def toggle_dictation
+      Keyboard.toggle_dictation
+      @dictating = !@dictating
+      @toggled_at = @frame
+    end
+
+    # macOS keeps dictation on after Enter, so end it first. The wait lets
+    # the last words be put in before they are sent
+    def send_words
+      if @dictating
+        toggle_dictation
+        sleep_ms 500
+      end
+      Keyboard.enter
+    end
+
     def handle_buttons
       @buttons.each_press do |name|
         case name
         when :a
-          Keyboard.toggle_dictation
+          toggle_dictation
         when :b
-          Keyboard.enter
+          send_words
         else
           choose(STEPS[name])
         end
