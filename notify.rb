@@ -1,0 +1,46 @@
+#!/usr/bin/env ruby
+# Called from Claude Code hooks. Tells the daemon (daemon.rb) the state of
+# the iTerm tab this runs in.
+#   ruby notify.rb working|waiting|done|idle
+module Knocker
+  class Notifier
+    FIFO = '/tmp/knocker.fifo'
+
+    def initialize(state)
+      @state = state
+      # iTerm sets this to something like w0t2p0:SESSION-ID
+      @session = ENV['ITERM_SESSION_ID'].to_s
+    end
+
+    def run
+      return unless @session.include?(':') && File.pipe?(FIFO)
+      # Nonblocking, so that this ends at once when the daemon is not running
+      File.open(FIFO, File::WRONLY | File::NONBLOCK) { |fifo| fifo.write("tab#{tab} #{@state}\n") }
+    rescue Errno::ENXIO
+    end
+
+    private
+
+    # The number in ITERM_SESSION_ID is from when the tab was made, and goes
+    # stale when tabs are closed or moved, so ask iTerm where the tab is now
+    def tab
+      script = <<~APPLESCRIPT
+        tell application "iTerm2"
+          repeat with w in windows
+            set i to 0
+            repeat with t in tabs of w
+              set i to i + 1
+              repeat with s in sessions of t
+                if (unique id of s) is "#{@session.split(':').last}" then return i
+              end repeat
+            end repeat
+          end repeat
+        end tell
+      APPLESCRIPT
+      position = IO.popen(['osascript', '-e', script], err: File::NULL, &:read).to_i
+      0 < position ? position : @session[/t(\d+)/, 1].to_i + 1
+    end
+  end
+end
+
+Knocker::Notifier.new(ARGV[0]).run
