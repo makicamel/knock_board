@@ -127,9 +127,17 @@ module Knocker
         end
       end
       @matrix.draw_rect(left(chosen), top(chosen) + 5, 3, 1, 0xA0)
-      @matrix.draw_rect(15, 0, 1, 15, 0x80) if dictating
+      draw_dictation_bar(frame) if dictating
       @matrix.blit
       @matrix.show
+    end
+
+    # The bar at the right edge wavers while dictation is on: the glow
+    # climbs it, five pieces of three rows each
+    def draw_dictation_bar(frame)
+      5.times do |piece|
+        @matrix.draw_rect(15, 12 - piece * 3, 1, 3, glow(frame - piece * 12))
+      end
     end
 
     # Three dots in the middle, the glow passing slowly from left to right:
