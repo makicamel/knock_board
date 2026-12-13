@@ -155,6 +155,7 @@ module Knocker
       @input = ''
       @running = true
       @sounding = false
+      @sound_started_at = 0
     end
 
     def run
@@ -195,12 +196,14 @@ module Knocker
       return unless mml
       @speaker.play_mml('t220 o5 l16 ' + mml)
       @sounding = true
+      @sound_started_at = @frame
     end
 
     # The amplifier stays on after a sound and hisses, so turn it off as
     # soon as the sound is over
     def rest_speaker
-      return if !@sounding || @speaker.playing?
+      # playing? is false until the player has had a turn, so give it time
+      return if !@sounding || @frame - @sound_started_at < 30 || @speaker.playing?
       @speaker.stop
       @sounding = false
     end
