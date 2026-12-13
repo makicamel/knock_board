@@ -38,11 +38,13 @@ module Knocker
     # Modifiers are bits in the HID report, not keycodes
     RIGHT_COMMAND = 0x80
 
+    # As long as a finger would hold it. macOS does not take two presses
+    # of 20 ms each as pressing a key twice
     def self.tap(modifier, keycode)
       USB::HID.keyboard_send(modifier, keycode)
-      sleep_ms 20
+      sleep_ms 100
       USB::HID.keyboard_release
-      sleep_ms 40
+      sleep_ms 100
     end
 
     def self.toggle_dictation
@@ -221,7 +223,7 @@ module Knocker
     # The dictation bar follows the Mac, which knows when dictation ends by
     # itself. Counting presses of A went out of step
     def hear(line)
-      if line.start_with?('microphone ')
+      if line.start_with?('dictation ')
         @dictating = line.end_with?('on')
         return
       end
