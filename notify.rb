@@ -1,4 +1,6 @@
 #!/usr/bin/env ruby
+require 'json'
+
 # Called from Claude Code hooks. Tells the daemon (daemon.rb) the state of
 # the iTerm tab this runs in.
 #   ruby notify.rb working|waiting|done|idle
@@ -14,12 +16,23 @@ module Knocker
 
     def run
       return unless @session.include?(':') && File.pipe?(FIFO)
+      return if idle_reminder?
       # Nonblocking, so that this ends at once when the daemon is not running
       File.open(FIFO, File::WRONLY | File::NONBLOCK) { |fifo| fifo.write("tab#{tab} #{@state}\n") }
     rescue Errno::ENXIO
     end
 
     private
+
+    # Claude Code also sends a Notification when a finished tab has had no
+    # input for a while. That is not a tab waiting for a permission
+    def idle_reminder?
+      return false if @state != 'waiting' || STDIN.tty?
+      event = JSON.parse(STDIN.read)
+      event['notification_type'] == 'idle_prompt' || event['message'].to_s.include?('waiting for your input')
+    rescue JSON::ParserError
+      false
+    end
 
     # The number in ITERM_SESSION_ID is from when the tab was made, and goes
     # stale when tabs are closed or moved, so ask iTerm where the tab is now
