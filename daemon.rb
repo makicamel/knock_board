@@ -27,6 +27,8 @@ module Knocker
 
     def initialize(port)
       @port = port || Dir['/dev/cu.usbmodem*'].min || abort('No board found')
+      @here = []
+      @reported = []
     end
 
     def run
@@ -46,13 +48,28 @@ module Knocker
         next unless readable
         print serial.read_nonblock(4096, exception: false).to_s if readable.include?(serial)
         next unless readable.include?(fifo)
-        line = fifo.gets
+        line = resolve(fifo.gets)
+        next unless line
         puts "-> #{line}"
         serial.syswrite(line)
       end
     end
 
     private
+
+    # A line from a background job has no tab. Take the tab Claude Code is
+    # in that has never reported under its own number. With two such tabs
+    # this cannot tell them apart and takes the first
+    def resolve(line)
+      sender, state = line.split
+      if sender == 'job'
+        tab = (@here - @reported).first
+        return nil unless tab
+        return "tab#{tab} #{state}\n"
+      end
+      @reported << sender.delete_prefix('tab').to_i
+      line
+    end
 
     # The board reads a little every frame and drops what does not fit, so
     # several lines at once lose all but the first
@@ -68,8 +85,8 @@ module Knocker
     def presence
       claude_ttys = `ps -axo tty,comm`.lines.map(&:split).select { |_, command| command.to_s.end_with?('claude') }.map(&:first)
       tabs = IO.popen(['osascript', '-e', TABS_SCRIPT], err: File::NULL, &:read).lines.map(&:split)
-      here = tabs.select { |_, tty| claude_ttys.include?(tty.to_s.delete_prefix('/dev/')) }.map { |tab, _| tab.to_i }
-      (1..TAB_COUNT).map { |tab| "tab#{tab} #{here.include?(tab) ? 'here' : 'gone'}\n" }.join
+      @here = tabs.select { |_, tty| claude_ttys.include?(tty.to_s.delete_prefix('/dev/')) }.map { |tab, _| tab.to_i }
+      (1..TAB_COUNT).map { |tab| "tab#{tab} #{@here.include?(tab) ? 'here' : 'gone'}\n" }.join
     end
 
     def open_serial

@@ -15,14 +15,20 @@ module Knocker
     end
 
     def run
-      return unless @session.include?(':') && File.pipe?(FIFO)
+      return unless File.pipe?(FIFO)
       return if idle_reminder?
       # Nonblocking, so that this ends at once when the daemon is not running
-      File.open(FIFO, File::WRONLY | File::NONBLOCK) { |fifo| fifo.write("tab#{tab} #{@state}\n") }
+      File.open(FIFO, File::WRONLY | File::NONBLOCK) { |fifo| fifo.write("#{sender} #{@state}\n") }
     rescue Errno::ENXIO
     end
 
     private
+
+    # A background job runs outside iTerm and is only shown in a tab, so it
+    # cannot tell which tab it is in. The daemon works that out
+    def sender
+      @session.include?(':') ? "tab#{tab}" : 'job'
+    end
 
     # Claude Code also sends a Notification when a finished tab has had no
     # input for a while. That is not a tab waiting for a permission
