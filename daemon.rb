@@ -1,10 +1,29 @@
 #!/usr/bin/env ruby
 # Sends the lines notify.rb writes to the board over USB serial. Several tabs
 # opening the serial port at once would collide, so only this opens it.
+# It also tells the board which iTerm tabs Claude Code is running in.
 #   ruby daemon.rb [/dev/cu.usbmodemXXXX]
 module Knocker
   class Daemon
     FIFO = '/tmp/knocker.fifo'
+    TAB_COUNT = 8
+    SECONDS_BETWEEN_LOOKS = 5
+    # One line a session: the position of its tab and its terminal device
+    TABS_SCRIPT = <<~APPLESCRIPT
+      tell application "iTerm2"
+        set out to ""
+        repeat with w in windows
+          set i to 0
+          repeat with t in tabs of w
+            set i to i + 1
+            repeat with s in sessions of t
+              set out to out & i & " " & (tty of s) & linefeed
+            end repeat
+          end repeat
+        end repeat
+        return out
+      end tell
+    APPLESCRIPT
 
     def initialize(port)
       @port = port || Dir['/dev/cu.usbmodem*'].min || abort('No board found')
@@ -17,8 +36,14 @@ module Knocker
       # Read-write, so that the pipe stays open when no writer is left
       fifo = File.open(FIFO, File::RDWR)
       puts "Sending to #{@port}. Ctrl-C to stop"
+      looked_at = Time.at(0)
       loop do
-        readable, = IO.select([fifo, serial])
+        if SECONDS_BETWEEN_LOOKS <= Time.now - looked_at
+          looked_at = Time.now
+          serial.syswrite(presence)
+        end
+        readable, = IO.select([fifo, serial], nil, nil, 1)
+        next unless readable
         print serial.read_nonblock(4096, exception: false).to_s if readable.include?(serial)
         next unless readable.include?(fifo)
         line = fifo.gets
@@ -28,6 +53,15 @@ module Knocker
     end
 
     private
+
+    # A line for every tab, here or gone. All of them every time, so that a
+    # board that has just restarted catches up
+    def presence
+      claude_ttys = `ps -axo tty,comm`.lines.map(&:split).select { |_, command| command.to_s.end_with?('claude') }.map(&:first)
+      tabs = IO.popen(['osascript', '-e', TABS_SCRIPT], err: File::NULL, &:read).lines.map(&:split)
+      here = tabs.select { |_, tty| claude_ttys.include?(tty.to_s.delete_prefix('/dev/')) }.map { |tab, _| tab.to_i }
+      (1..TAB_COUNT).map { |tab| "tab#{tab} #{here.include?(tab) ? 'here' : 'gone'}\n" }.join
+    end
 
     def open_serial
       serial = File.open(@port, File::RDWR | File::NOCTTY | File::NONBLOCK)

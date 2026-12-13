@@ -6,8 +6,9 @@
 #
 # The Mac sends lines such as "tab2 done" over the serial port. A state is
 # working, waiting (for the person, in the middle of a task), done or idle.
-# The LEDs show the digits 1 to 8, four to a row. A done tab is bright, a
-# waiting tab blinks and the rest are dim.
+# "tab2 here" and "tab2 gone" say whether Claude Code is in the tab at all.
+# The LEDs show the digits of the tabs it is in, four to a row. A done tab
+# is bright, a waiting tab blinks and the rest are dim.
 #
 # Compiling this on the board runs out of memory, so compile it on the Mac
 # and put it in /home as app.mrb:
@@ -58,7 +59,7 @@ module Knocker
   class Tabs
     def initialize
       @states = []
-      TAB_COUNT.times { @states << 'idle' }
+      TAB_COUNT.times { @states << 'none' }
     end
 
     # Returns the new state when it changed
@@ -67,12 +68,18 @@ module Knocker
       tab = words[0].to_s[3..].to_i - 1
       state = words[1].to_s
       return nil if tab < 0 || TAB_COUNT <= tab || @states[tab] == state
-      @states[tab] = state
+      # here and gone come every few seconds and must not undo a state
+      return nil if state == 'here' && present?(tab)
+      @states[tab] = { 'here' => 'idle', 'gone' => 'none' }[state] || state
       [tab, state]
     end
 
     def state(tab)
       @states[tab]
+    end
+
+    def present?(tab)
+      @states[tab] != 'none'
     end
 
     def seen(tab)
@@ -98,6 +105,7 @@ module Knocker
       @matrix.clear_drawing
       blink = (frame / 5) % 2 == 0
       TAB_COUNT.times do |tab|
+        next unless tabs.present?(tab)
         state = tabs.state(tab)
         digit(tab, LEVELS[state] || 0x06) unless state == 'waiting' && !blink
       end
@@ -194,9 +202,7 @@ module Knocker
         when :b
           Keyboard.enter
         else
-          @chosen = (@chosen + STEPS[name]) % TAB_COUNT
-          Keyboard.choose_tab(@chosen)
-          @tabs.seen(@chosen)
+          choose(STEPS[name])
         end
       end
     end
@@ -204,3 +210,16 @@ module Knocker
 end
 
 Knocker::App.new.run
+
+    # Moves on past the tabs Claude Code is not in
+    def choose(step)
+      tab = @chosen
+      TAB_COUNT.times do
+        tab = (tab + step) % TAB_COUNT
+        break if @tabs.present?(tab)
+      end
+      return unless @tabs.present?(tab)
+      @chosen = tab
+      Keyboard.choose_tab(tab)
+      @tabs.seen(tab)
+    end
