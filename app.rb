@@ -154,6 +154,7 @@ module Knocker
       @frame = 0
       @input = ''
       @running = true
+      @sounding = false
     end
 
     def run
@@ -162,13 +163,13 @@ module Knocker
       puts 'ready'
       while @running
         read_serial
+        rest_speaker
         handle_buttons
         @display.draw(@tabs, @frame, chosen: @chosen, dictating: @dictating)
         @frame += 1
         sleep_ms 30
       end
     ensure
-      # The amplifier stays on after a sound and hisses until it is stopped
       @speaker.stop
       @display.clear
     end
@@ -189,8 +190,19 @@ module Knocker
     end
 
     def announce(tab, state)
-      @speaker.play_mml('t220 o5 l16 ' + TUNES[tab]) if state == 'done'
-      @speaker.play_mml('t220 o4 l16 aa') if state == 'waiting'
+      mml = TUNES[tab] if state == 'done'
+      mml = '<aa' if state == 'waiting'
+      return unless mml
+      @speaker.play_mml('t220 o5 l16 ' + mml)
+      @sounding = true
+    end
+
+    # The amplifier stays on after a sound and hisses, so turn it off as
+    # soon as the sound is over
+    def rest_speaker
+      return if !@sounding || @speaker.playing?
+      @speaker.stop
+      @sounding = false
     end
 
     def handle_buttons
