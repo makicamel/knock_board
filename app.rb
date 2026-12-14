@@ -106,6 +106,8 @@ module Knocker
     BAR_LENGTH = (BAR_ROWS - 1) * 16
     # How far past each end the spot goes, so that it fades in and out
     BAR_MARGIN = 32
+    # Frames for the spot to climb once
+    BAR_FRAMES = 45
     GLOW_HIGH = 0xE0
     GLOW_FRAMES = 93
     GLOW_LOW_FRAMES = 37
@@ -138,10 +140,14 @@ module Knocker
     end
 
     # While dictation is on the bar at the right edge is lit from top to
-    # bottom, and a bright spot with soft edges climbs it again and again.
+    # bottom, and a bright spot with soft edges climbs it again and again:
+    # slowly at first, fast through the middle, slowly again at the top.
     # Positions are in sixteenths of a row
     def draw_dictation_bar(frame)
-      spot = BAR_LENGTH + BAR_MARGIN - (frame * 6) % (BAR_LENGTH + BAR_MARGIN * 2)
+      part = (frame % BAR_FRAMES) * 255 / BAR_FRAMES
+      # 0..255 along an S curve
+      along = part * part * (765 - 2 * part) / 65025
+      spot = BAR_LENGTH + BAR_MARGIN - along * (BAR_LENGTH + BAR_MARGIN * 2) / 255
       BAR_ROWS.times do |row|
         distance = row * 16 - spot
         distance = -distance if distance < 0
