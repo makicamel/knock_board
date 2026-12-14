@@ -8,6 +8,7 @@ module KnockBoard
     FIFO = '/tmp/knock-board.fifo'
     TAB_COUNT = 8
     SECONDS_BETWEEN_LOOKS = 5
+    SECONDS_BETWEEN_FRONT_LOOKS = 1
     # One line a session: the position of its tab and its terminal device
     TABS_SCRIPT = <<~APPLESCRIPT
       tell application "iTerm2"
@@ -80,6 +81,8 @@ module KnockBoard
         @heard = @heard[(i + 1)..]
         tab = line[/\Achoose (\d)\z/, 1]
         next unless tab
+        # The board already shows this tab as chosen
+        @front = tab.to_i
         script = "tell application \"iTerm2\"\nactivate\ntell tab #{tab} of current window to select\nend tell"
         system('osascript', '-e', script, err: File::NULL, out: File::NULL)
       end
@@ -96,25 +99,40 @@ module KnockBoard
       @states[tab] = state if tab.start_with?('tab')
     end
 
-    # A tab that is done or waiting stays bright on the board until it is
-    # looked at. Choosing it on the board is one way; having it in front in
-    # iTerm is the other, and only the Mac knows about that one
-    def dim_tab_in_front(serial)
-      tab = "tab#{IO.popen(['osascript', '-e', FRONT_TAB_SCRIPT], err: File::NULL, &:read).to_i}"
-      return unless %w[done waiting].include?(@states[tab])
-      line = "#{tab} idle\n"
-      puts "-> #{line}"
-      remember(line)
-      serial.syswrite(line)
+    # Tells the board which tab is in front in iTerm, so that its underline
+    # follows a tab chosen with the mouse or the keyboard too. A tab that is
+    # done or waiting stays bright on the board until it is looked at, and
+    # having it in front counts as looking
+    def follow_tab_in_front(serial)
+      front = IO.popen(['osascript', '-e', FRONT_TAB_SCRIPT], err: File::NULL, &:read).to_i
+      return if front.zero?
+      lines = []
+      lines << "front #{front}\n" unless front == @front
+      @front = front
+      lines << "tab#{front} idle\n" if %w[done waiting].include?(@states["tab#{front}"])
+      lines.each do |line|
+        # The front line repeats, so print it only when it changes
+        puts "-> #{line}" unless line == @printed_front
+        @printed_front = line if line.start_with?('front')
+        remember(line)
+        serial.syswrite(line)
+        sleep 0.1
+      end
     end
 
     def relay(fifo, serial)
       looked_at = Time.at(0)
+      front_looked_at = Time.at(0)
       loop do
         if SECONDS_BETWEEN_LOOKS <= Time.now - looked_at
           looked_at = Time.now
           send_slowly(serial, presence)
-          dim_tab_in_front(serial)
+          # The board forgets the tab in front when it restarts
+          @front = nil
+        end
+        if SECONDS_BETWEEN_FRONT_LOOKS <= Time.now - front_looked_at
+          front_looked_at = Time.now
+          follow_tab_in_front(serial)
         end
         readable, = IO.select([fifo, serial], nil, nil, 1)
         next unless readable
