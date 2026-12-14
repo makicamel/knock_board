@@ -1,121 +1,144 @@
-# knocker
+# Knock Board
 
-Adventure Board を Claude Code の入り口にする。
+English | [日本語](README.ja.md)
 
-- ボタンを押して話すと、声が文字になって Claude Code に入る
-- iTerm のタブで動いている Claude Code の様子が、LED マトリクスに出る。応答が終わると音で知らせる
-- 十字キーで iTerm のタブを切り替える
+A [PicoRuby](https://github.com/picoruby/picoruby) app that turns an [Adventure Board](https://picorubykaigi.org/adventure-board/) into a control panel for Claude Code. Its buttons turn dictation on and off and switch tabs in a terminal app, and it tells you with light and sound when a tab has finished. The only terminal app supported at the moment is iTerm2. Support for others is planned.
 
-PicoRubyKaigi Adventure Board Hackathon（2026-12-13）でつくった。
+- The A button turns dictation on the Mac on and off, and the B button sends Enter
+- The LED matrix shows the state of Claude Code in each tab of the terminal app, and a sound plays when a tab finishes
+- The D-pad switches tabs in the terminal app
 
-## しくみ
+## Usage
 
-```
-本人 ──ボタン──▶ app.rb（基板）──USB キーボード──▶ Mac の音声入力、Enter
-本人 ──声────▶ Mac のマイク ──▶ Mac の音声入力 ──▶ Claude Code
+<img src="images/board.png" alt="Knock Board" width="200">
 
-Claude Code ──hooks──▶ notify.rb ──▶ daemon.rb ──USB シリアル──▶ app.rb ──▶ LED と音
-app.rb ──USB シリアル──▶ daemon.rb ──▶ iTerm のタブを選ぶ
-```
-
-| ファイル | 動く場所 | 役目 |
-| --- | --- | --- |
-| `app.rb` | 基板 | ボタンでキーを送る。タブの状態を LED と音で出す |
-| `notify.rb` | Mac | Claude Code の hooks から呼ばれ、タブの状態を `daemon.rb` に渡す |
-| `daemon.rb` | Mac | 状態を基板に送る。Claude Code のいるタブを調べる。基板に頼まれたタブを iTerm で選ぶ |
-
-`notify.rb` と `daemon.rb` のあいだは名前つきパイプ（`/tmp/knocker.fifo`）でつなぐ。基板のシリアルを開けるのは一度に 1 つなので、タブごとの hooks が直接開かず、`daemon.rb` がまとめて送る。
-
-## 使い方
-
-| ボタン | 動き |
+| Button | Action |
 | --- | --- |
-| A | 音声入力を始める、止める。入力中は LED の右端の列が点く |
-| B | Enter を送る。音声入力で入った文を Claude Code に送信する |
-| 十字キー | タブを選ぶ。iTerm が手前に出て、そのタブに切り替わる |
+| A button | Turns dictation on and off |
+| B button | Sends Enter. When dictation is on, turns it off first |
+| D-pad | Selects a tab. The terminal app becomes active and switches to that tab |
 
-LED マトリクスには Claude Code のいるタブの番号が 4 つずつ 2 段で出る。8 番目のタブまで扱う。
+The LED matrix shows the numbers of the tabs where Claude Code is running, four to a row in two rows. It can show up to the eighth tab.
 
-| 見え方 | タブの状態 |
+| Display | Meaning |
 | --- | --- |
-| 弱く点く | 何もしていない |
-| ゆっくり明滅する | 作業中 |
-| 明るく点く | 応答が終わった。音が鳴る |
-| 速く点滅する | 許可や答えを求めて止まっている。音が鳴る |
-| 番号の下の線 | 十字キーで選んでいるタブ |
-| まんなかの 3 つの点が左から右へ明滅する | Mac からの知らせを待っている |
+| A number lit dimly | Idle |
+| A number glowing slowly | Working |
+| A number lit brightly | Finished. A sound plays |
+| A number blinking fast | Waiting for permission or input. A sound plays |
+| A line under a number | The selected tab |
+| A vertical line at the right edge | Dictation is on |
+| Three dots in the middle | Waiting to connect to the Mac |
 
-終わったタブ、止まっているタブは、十字キーで選ぶともとの明るさに戻る。
+A tab that has finished or is waiting for permission or input goes back to the idle brightness when you select it.
 
-## 用意するもの
+## Environment
 
-- Adventure Board
-- macOS、iTerm2、Ruby
-- Docker（ファームウェアのビルドに使う）
-- PicoRuby の `mrbc`（`app.rb` のコンパイルに使う）
+- macOS
+- iTerm2
+- Ruby
 
-## セットアップ
+## Requirements
 
-### ファームウェア
+- [Adventure Board](https://picorubykaigi.org/adventure-board/)
+- Xcode or the Xcode Command Line Tools (for the `swift` command)
+- Docker (to build the firmware)
 
-配られた状態のファームウェアには、Ruby からキーを送る `picoruby-usb-hid` が入っていない。adventure-board-firmware の `usb-mic` ブランチでビルドしたものを書き込む。
+## Setup
+
+### Build the firmware
+
+The standard firmware of Adventure Board does not include `picoruby-usb-hid`, which sends keys from Ruby. Build [the `usb-mic` branch of makicamel/adventure-board-firmware](https://github.com/makicamel/adventure-board-firmware/tree/usb-mic) and write it to the board.
 
 ```
+git clone --recursive -b usb-mic https://github.com/makicamel/adventure-board-firmware.git
+cd adventure-board-firmware
 R2P2_USB_MIC=1 rake docker:r2p2:picoruby:pico2:prod
 ```
 
-できた `.uf2` は `build/r2p2/picoruby/pico2-mic/prod/` にある。基板の BOOT を押したまま RST を押して離し、出てきた「RP2350」のドライブにコピーする。`/home` のファイルは残る。
+The built `.uf2` is in `build/r2p2/picoruby/pico2-mic/prod/`. Hold BOOT on the Adventure Board, press and release RST, and copy the file to the "RP2350" drive that the Mac mounts. The files in `/home` are kept.
 
-### 基板のアプリ
+### Write the app
 
-`app.rb` は基板の上でコンパイルするとメモリが足りないので、Mac で `.mrb` にする。
+Connect the Adventure Board to the Mac and run:
 
 ```
-mrbc -o app.mrb app.rb
+bin/send
 ```
 
-`app.mrb` を基板の `/home/app.mrb` に置く。この名前にすると電源を入れるたびに始まる。
+It writes `app.rb` to `/home/app.rb` on the Adventure Board and restarts the board. The Adventure Board runs `/home/app.rb` automatically when it starts.
 
-### hooks
+- The port of the Adventure Board is detected automatically. When more than one board is connected, give the port, as in `bin/send /dev/cu.usbmodemXXXX`
+- It cannot write while `daemon.rb` is running. Stop it first
 
-`~/.claude/settings.json` の `hooks` に足す。パスは `notify.rb` を置いた場所に合わせる。
+### Add the hooks
 
-```json
-{
-  "hooks": {
-    "UserPromptSubmit": [
-      { "hooks": [{ "type": "command", "command": "ruby ~/src/github.com/makicamel/knocker/notify.rb working", "timeout": 5 }] }
-    ],
-    "Notification": [
-      { "hooks": [{ "type": "command", "command": "ruby ~/src/github.com/makicamel/knocker/notify.rb waiting", "timeout": 5 }] }
-    ],
-    "Stop": [
-      { "hooks": [{ "type": "command", "command": "ruby ~/src/github.com/makicamel/knocker/notify.rb done", "timeout": 5 }] }
-    ]
-  }
-}
+```
+bin/install
 ```
 
-足す前から動いている Claude Code は、`/hooks` を開くか立ち上げ直すまで呼ばない。
+It adds three hooks that call `notify.rb` (`UserPromptSubmit`, `Notification` and `Stop`) to `hooks` in `~/.claude/settings.json`.
 
-### Mac の音声入力
+- It does not change existing hooks or settings. It backs up the settings as they were to `settings.json.before-knock_board`
+- `bin/install --uninstall` removes the hooks it added
+- A Claude Code that was already running does not call the hooks until you open `/hooks` or restart it
 
-システム設定の「キーボード」の「音声入力」で次のようにする。
+### Set up dictation
 
-- ショートカットを「右 Command キーを 2 回押す」にする
-- マイクの入力元を Mac のマイクにする。基板も USB マイク「R2P2」として見えるが、マイクをつないでいない基板からは無音しか届かない
+In System Settings, under Keyboard > Dictation:
 
-### 常駐プログラム
+- Set the shortcut to "Press Right Command Key Twice"
+- Check that the microphone source is the Mac's microphone
+
+### Start the daemon
 
 ```
 ruby daemon.rb
 ```
 
-基板を抜き差ししたときは戻るのを待ってつなぎ直す。
+It reconnects automatically when the Adventure Board is unplugged and plugged in again. The first time you switch tabs, macOS asks for permission to control the terminal app. Allow it.
 
-## 分かっている限り
+## How it works
 
-- ターミナルは iTerm2 に限る。タブの番号は iTerm に尋ねて決めるので、タブを閉じたり動かしたりしてもずれない
-- A と B は手前にあるアプリにキーが入る
-- バックグラウンドのジョブとして動く Claude Code は iTerm の外で動くので、自分のタブを知らない。`daemon.rb` が、Claude Code のいるタブのうち自分の番号で知らせてきたことのないタブを当てる。そういうタブが 2 つ以上あると見分けられない
-- ブラウザのコンソールが基板のシリアルを開いているあいだは、`daemon.rb` がつなげない
+```mermaid
+flowchart LR
+    subgraph board [Adventure Board]
+        app[app.rb]
+    end
+
+    subgraph mac [Mac]
+        dictation[Dictation]
+        claude[Claude Code]
+        notify[notify.rb]
+        daemon[daemon.rb]
+        watcher[dictation.swift]
+        terminal[Terminal app]
+    end
+
+    app -- "keys (USB keyboard)" --> dictation
+    dictation -- text --> claude
+    claude -- hooks --> notify
+    notify -- state of a tab --> daemon
+    watcher -- state of dictation --> daemon
+    daemon -- USB serial --> app
+    app -- selected tab --> daemon
+    daemon -- selects a tab --> terminal
+```
+
+| File | Runs on | Role |
+| --- | --- | --- |
+| `app.rb` | Adventure Board | Sends keys when buttons are pressed. Shows the state of the tabs with the LEDs and sound |
+| `notify.rb` | Mac | Called by the hooks of Claude Code. Passes the state of a tab to `daemon.rb` |
+| `daemon.rb` | Mac | Sends the state of the tabs to the Adventure Board. Finds the tabs where Claude Code is running. Selects the tab the Adventure Board asks for in the terminal app |
+| `bin/send` | Mac | Writes the app to the Adventure Board |
+| `bin/install` | Mac | Adds the hooks to the settings of Claude Code |
+| `dictation.swift` | Mac | Watches whether dictation is on. Started by `daemon.rb` |
+
+`notify.rb` and `daemon.rb` are connected by a named pipe (`/tmp/knock_board.fifo`). Only one program at a time can connect to the USB serial port of the Adventure Board, so the hooks of each tab do not send to the board directly; `daemon.rb` sends for all of them.
+
+## Limitations
+
+- The A and B buttons send keys to the active app. When an app other than the terminal app is active, the keys go to that app
+- macOS sometimes does not accept the start of dictation after dictation has ended automatically. `daemon.rb` detects this in the macOS log and starts it again, so dictation starts about a second after the A button is pressed
+- A Claude Code running as a background job runs outside the terminal app and cannot get the number of its tab. `daemon.rb` assigns it a tab where Claude Code is running and which has never sent its state with a number. When there are two or more such tabs, they cannot be told apart
+- While another program, such as a console in a browser, is connected to the USB serial port of the Adventure Board, `daemon.rb` cannot connect to it

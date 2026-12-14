@@ -1,0 +1,144 @@
+# Knock Board
+
+[English](README.md) | 日本語
+
+[Adventure Board](https://picorubykaigi.org/adventure-board/) を Claude Code の操作盤にする [PicoRuby](https://github.com/picoruby/picoruby) アプリ。ボタンで音声入力の ON/OFF とターミナルアプリのタブの切り替えを行い、処理が終わったタブを光と音で通知する。現在対応しているターミナルアプリは iTerm2 のみ。ほかのターミナルアプリにも対応予定。
+
+- A ボタンで Mac の音声入力を ON/OFF し、B ボタンで Enter を送信する
+- ターミナルアプリのタブごとに Claude Code の状態を LED マトリクスに表示し、処理が終わると音を鳴らす
+- 十字キーでターミナルアプリのタブを切り替える
+
+## 使い方
+
+<img src="images/board.png" alt="Knock Board" width="200">
+
+| ボタン | 動作 |
+| --- | --- |
+| A ボタン | 音声入力を ON/OFF する |
+| B ボタン | Enter を送信する。音声入力が ON のときは先に OFF にしてから送信する |
+| 十字キー | タブを選択する。ターミナルアプリがアクティブになり、そのタブに切り替わる |
+
+LED マトリクスには Claude Code が動いているタブの番号を 4 つずつ 2 段で表示する。8 番目のタブまで表示できる。
+
+| 表示 | 意味 |
+| --- | --- |
+| 番号が暗く点灯する | 待機中 |
+| 番号がゆっくり明滅する | 処理中 |
+| 番号が明るく点灯する | 処理が終わった。音が鳴る |
+| 番号が速く点滅する | 許可や入力を待っている。音が鳴る |
+| 番号の下の線 | 選択中のタブ |
+| 右端の縦の線 | 音声入力中の印 |
+| 中央の 3 つの点 | Mac との接続を待っている印 |
+
+処理が終わったタブ、許可や入力を待っているタブは選択すると待機中の明るさに戻る。
+
+## 動作環境
+
+- macOS
+- iTerm2
+- Ruby
+
+## 用意するもの
+
+- [Adventure Board](https://picorubykaigi.org/adventure-board/)
+- Xcode、または Xcode のコマンドラインツール（`swift` コマンドを使う）
+- Docker（ファームウェアのビルドに使う）
+
+## セットアップ
+
+### ファームウェアのビルド
+
+Adventure Board の標準のファームウェアには Ruby からキーを送信する `picoruby-usb-hid` が含まれていない。[makicamel/adventure-board-firmware の `usb-mic` ブランチ](https://github.com/makicamel/adventure-board-firmware/tree/usb-mic)をビルドして書き込む。
+
+```
+git clone --recursive -b usb-mic https://github.com/makicamel/adventure-board-firmware.git
+cd adventure-board-firmware
+R2P2_USB_MIC=1 rake docker:r2p2:picoruby:pico2:prod
+```
+
+ビルドした `.uf2` は `build/r2p2/picoruby/pico2-mic/prod/` にある。Adventure Board の BOOT を押したまま RST を押して離し、Mac がマウントした「RP2350」のドライブにコピーする。`/home` のファイルは消えない。
+
+### アプリの書き込み
+
+Adventure Board を Mac に接続して次を実行する。
+
+```
+bin/send
+```
+
+`app.rb` を Adventure Board の `/home/app.rb` に書き込んで、Adventure Board を再起動する。Adventure Board は起動時に `/home/app.rb` を自動で実行する。
+
+- Adventure Board のポートは自動で検出する。Adventure Board を複数接続しているときは `bin/send /dev/cu.usbmodemXXXX` のように指定する
+- `daemon.rb` の実行中は書き込めない。先に停止する
+
+### hooks の追加
+
+```
+bin/install
+```
+
+`~/.claude/settings.json` の `hooks` に、`notify.rb` を呼ぶ 3 つのフック（`UserPromptSubmit`、`Notification`、`Stop`）を追加する。
+
+- 既存のフックや設定は変更しない。変更前の設定を `settings.json.before-knock_board` にバックアップする
+- `bin/install --uninstall` で、追加したフックを削除する
+- 追加前から起動している Claude Code は `/hooks` を開くか再起動するまでフックを呼ばない
+
+### 音声入力の設定
+
+システム設定の「キーボード」の「音声入力」で次のように設定する。
+
+- ショートカットを「右 Command キーを 2 回押す」にする
+- マイクの入力元が Mac のマイクであることを確認する
+
+### デーモンの起動
+
+```
+ruby daemon.rb
+```
+
+Adventure Board を抜き差ししたときは自動で再接続する。はじめてタブを切り替えるときに macOS がターミナルアプリの操作の許可を求めるので、許可する。
+
+## しくみ
+
+```mermaid
+flowchart LR
+    subgraph board [Adventure Board]
+        app[app.rb]
+    end
+
+    subgraph mac [Mac]
+        dictation[音声入力]
+        claude[Claude Code]
+        notify[notify.rb]
+        daemon[daemon.rb]
+        watcher[dictation.swift]
+        terminal[ターミナルアプリ]
+    end
+
+    app -- "キー（USB キーボード）" --> dictation
+    dictation -- 文字 --> claude
+    claude -- hooks --> notify
+    notify -- タブの状態 --> daemon
+    watcher -- 音声入力の状態 --> daemon
+    daemon -- USB シリアル --> app
+    app -- 選択したタブ --> daemon
+    daemon -- タブの選択 --> terminal
+```
+
+| ファイル | 実行場所 | 役割 |
+| --- | --- | --- |
+| `app.rb` | Adventure Board | ボタンでキーを送信する。タブの状態を LED と音で通知する |
+| `notify.rb` | Mac | Claude Code の hooks が呼び出し、タブの状態を `daemon.rb` に渡す |
+| `daemon.rb` | Mac | タブの状態を Adventure Board に送信する。Claude Code が動いているタブを調べる。Adventure Board が指定したタブをターミナルアプリで選択する |
+| `bin/send` | Mac | アプリを Adventure Board に書き込む |
+| `bin/install` | Mac | Claude Code の設定に hooks を追加する |
+| `dictation.swift` | Mac | 音声入力が ON かどうかを監視する。`daemon.rb` が起動する |
+
+`notify.rb` と `daemon.rb` のあいだは名前つきパイプ（`/tmp/knock_board.fifo`）で接続する。Adventure Board の USB シリアルポートに接続できるプログラムは一度に 1 つなので、タブごとの hooks からは Adventure Board に直接送信せず、`daemon.rb` がまとめて送信する。
+
+## 制限事項
+
+- A ボタンと B ボタンはアクティブなアプリにキーを送信する。ターミナルアプリ以外がアクティブなときはそのアプリに送信する
+- macOS は音声入力が自動で終了したあと、次の開始を受け付けないことがある。`daemon.rb` が macOS のログからこれを検出して開始をやり直すので、A ボタンを押してから音声入力が始まるまでが 1 秒ほど遅れる
+- バックグラウンドジョブとして動く Claude Code はターミナルアプリの外で動くので、自分のタブの番号を取得できない。`daemon.rb` が、Claude Code が動いているタブのうち、まだ番号つきで状態を送信してきたことのないタブを割り当てる。そのようなタブが 2 つ以上あると区別できない
+- ブラウザのコンソールなど、ほかのプログラムが Adventure Board の USB シリアルポートに接続しているあいだは `daemon.rb` が Adventure Board に接続できない
