@@ -9,6 +9,9 @@ module KnockBoard
     TAB_COUNT = 8
     SECONDS_BETWEEN_LOOKS = 5
     SECONDS_BETWEEN_FRONT_LOOKS = 1
+    # So that pressing again cannot go round and round
+    SECONDS_BETWEEN_UNSTICKS = 5
+    SKIPPED_START = 'process == "DictationIM" AND eventMessage CONTAINS "Skip start dictation"'
     # One line a session: the position of its tab and its terminal device
     TABS_SCRIPT = <<~APPLESCRIPT
       tell application "iTerm2"
@@ -49,6 +52,7 @@ module KnockBoard
       @reported = []
       @heard = +''
       @states = {}
+      @unstuck_at = Time.at(0)
     end
 
     def run
@@ -90,8 +94,34 @@ module KnockBoard
 
     # The helper writes "dictation on" and "dictation off" to the pipe
     def watch_dictation
-      watcher = spawn('swift', File.join(__dir__, 'dictation.swift'), out: FIFO)
-      at_exit { Process.kill('TERM', watcher) rescue nil }
+      from_daemon, @to_watcher = IO.pipe
+      watcher = spawn('swift', File.join(__dir__, 'dictation.swift'), in: from_daemon, out: FIFO)
+      from_daemon.close
+      @system_log = IO.popen(['/usr/bin/log', 'stream', '--style', 'compact', '--predicate', SKIPPED_START])
+      at_exit do
+        Process.kill('TERM', watcher) rescue nil
+        Process.kill('TERM', @system_log.pid) rescue nil
+      end
+    end
+
+    # The log begins with a line that repeats what was asked for, which has
+    # the same words in it. A line from the log begins with its date
+    def skipped_start?(line)
+      line.match?(/\A\d{4}-\d\d-\d\d /) && line.include?('Skip start dictation')
+    end
+
+    # After dictation has ended by itself, macOS goes on thinking a request is
+    # in progress and skips every start, however often the keys are pressed,
+    # until another app comes to the front. Cancelling clears it, and then
+    # the board presses the keys once more
+    def unstick(serial)
+      return if Time.now - @unstuck_at < SECONDS_BETWEEN_UNSTICKS
+      @unstuck_at = Time.now
+      puts 'The Mac skipped the start of dictation. Cancelling and pressing again'
+      @to_watcher.puts('cancel')
+      @to_watcher.flush
+      sleep 0.5
+      serial.syswrite("again\n")
     end
 
     def remember(line)
@@ -134,8 +164,9 @@ module KnockBoard
           front_looked_at = Time.now
           follow_tab_in_front(serial)
         end
-        readable, = IO.select([fifo, serial], nil, nil, 1)
+        readable, = IO.select([fifo, serial, @system_log], nil, nil, 1)
         next unless readable
+        unstick(serial) if readable.include?(@system_log) && skipped_start?(@system_log.gets.to_s)
         hear(serial.read_nonblock(4096, exception: false).to_s) if readable.include?(serial)
         next unless readable.include?(fifo)
         line = resolve(fifo.gets)

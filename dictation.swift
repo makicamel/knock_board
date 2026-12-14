@@ -15,6 +15,17 @@ func markShown() -> Bool {
     return windows.contains { ($0[kCGWindowLayer as String] as? Int) == floatingLayer }
 }
 
+// The daemon writes "cancel" here when macOS has skipped the start of
+// dictation because of a request it wrongly thinks is still going on. The
+// dictation process listens for this notification, and cancelling clears that
+Thread.detachNewThread {
+    while let line = readLine() {
+        guard line == "cancel" else { continue }
+        DistributedNotificationCenter.default().postNotificationName(
+            Notification.Name("DictationIMObservationDoCancelListening"), object: nil, userInfo: nil, deliverImmediately: true)
+    }
+}
+
 let secondsBetweenLooks = 0.2
 let looksBetweenRepeats = 25
 // The mark goes away for up to two seconds while words are being put in

@@ -256,6 +256,12 @@ module KnockBoard
         @dictating = line.end_with?('on') if FRAMES_TO_TRUST_A_PRESS <= @frame - @toggled_at
         return
       end
+      # The Mac skipped the start of dictation and has been put right
+      if line == 'again'
+        Keyboard.toggle_dictation
+        @toggled_at = @frame
+        return
+      end
       # The tab in front in iTerm, however it was brought there
       if line.start_with?('front ')
         tab = line[6..].to_i - 1
