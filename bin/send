@@ -1,0 +1,154 @@
+#!/usr/bin/env ruby
+# Compiles app.rb and puts it on the board as /home/app.mrb, then restarts the
+# board so that the app starts. Stop the daemon first; it holds the port.
+#
+#   bin/send [/dev/cu.usbmodemXXXX]
+#
+# The compiler is the mrbc of PicoRuby, taken from MRBC or from PATH.
+require 'zlib'
+
+module KnockBoard
+  # The shell of R2P2 on the board's serial port
+  class Shell
+    ESCAPES = /\e\[[0-9;?]*[a-zA-Z]/
+    PROMPT = '$> '
+    ASKS_FOR_CURSOR = "\e[6n"
+
+    def initialize(port)
+      # macOS puts the settings back when the port is closed, so open it first
+      @io = File.open(port, File::RDWR | File::NOCTTY | File::NONBLOCK)
+      system('stty', '-f', port, '115200', 'raw', '-echo', 'clocal') or abort 'stty failed'
+      @io.sync = true
+      @column = 4
+    end
+
+    def write(bytes)
+      @io.syswrite(bytes)
+    end
+
+    # Reads for the given seconds, or until the block says it has seen enough.
+    # The line editor asks where the cursor is, and waits for the answer
+    def read(seconds)
+      text = +''
+      answered = 0
+      deadline = Time.now + seconds
+      while Time.now < deadline
+        next unless IO.select([@io], nil, nil, 0.05)
+        begin
+          text << @io.read_nonblock(4096).force_encoding('UTF-8').scrub
+        rescue IO::WaitReadable, EOFError
+          next
+        end
+        while answered < text.scan(ASKS_FOR_CURSOR).size
+          write("\e[1;#{@column}R")
+          answered += 1
+        end
+        break if block_given? && yield(clean(text))
+      end
+      clean(text)
+    end
+
+    def read_until_quiet(quiet, limit)
+      deadline = Time.now + limit
+      nil until read(quiet).empty? || Time.now > deadline
+    end
+
+    # Stops whatever is running and waits for the prompt. A board that is
+    # still starting is left alone
+    def reach_prompt
+      start = read(1.0)
+      return false if start.include?('Press') && !start.include?('Loading')
+      write("\x03")
+      @column = 4
+      return true if read(12.0) { |text| text.include?(PROMPT) }.include?(PROMPT)
+      write("\r")
+      read(6.0) { |text| text.include?(PROMPT) }.include?(PROMPT)
+    end
+
+    # The line editor redraws the line after every character, and drops what
+    # arrives meanwhile
+    def type(line)
+      read_until_quiet(0.15, 2.0)
+      line.each_char do |character|
+        write(character)
+        @column += 1
+        read_until_quiet(0.12, 2.0)
+      end
+    end
+
+    def enter(line, wait, expected)
+      type(line)
+      write("\r")
+      @column = 4
+      read(wait) { |text| text.include?(expected) }
+    end
+
+    private
+
+    def clean(text)
+      text.gsub(ESCAPES, '').gsub("\r\n", "\n").tr("\r", "\n")
+    end
+  end
+
+  class Sender
+    ROOT = File.expand_path('..', __dir__)
+    ON_BOARD = '/home/app.mrb'
+    TRIES = 4
+    BYTES_AT_A_TIME = 64
+
+    def initialize(port)
+      @port = port || Dir['/dev/cu.usbmodem*'].min
+    end
+
+    def run
+      abort 'The board is not connected' unless @port && File.exist?(@port)
+      abort 'The daemon is running and holds the port. Stop it first' if system('pgrep', '-f', 'ruby .*daemon\.rb', out: File::NULL)
+      bytecode = compile
+      TRIES.times do |try|
+        break if send(bytecode)
+        abort "Could not put the app on the board. Press RST on the board and run this again" if try == TRIES - 1
+        sleep 4
+      end
+      restart
+      puts "Put #{bytecode.bytesize} bytes on the board as #{ON_BOARD} and restarted it"
+    end
+
+    private
+
+    def compile
+      compiler = ENV['MRBC'] || 'mrbc'
+      built = File.join(ROOT, 'app.mrb')
+      system(compiler, '-o', built, File.join(ROOT, 'app.rb')) or
+        abort 'Could not compile app.rb. Put the mrbc of PicoRuby on PATH or give its path in MRBC'
+      File.binread(built)
+    end
+
+    # The old file is removed first; written over, it is sometimes left as it was
+    def send(bytecode)
+      shell = Shell.new(@port)
+      return false unless shell.reach_prompt
+      shell.enter("rm #{ON_BOARD}", 8.0, Shell::PROMPT)
+      return false unless shell.enter("dfucli #{ON_BOARD}", 6.0, 'reading header').include?('reading header')
+      header = ["DFU\0", 1, 'RITE', bytecode.bytesize, Zlib.crc32(bytecode), 0].pack('a4Ca4NNn')
+      (header + bytecode).bytes.each_slice(BYTES_AT_A_TIME) do |slice|
+        shell.write(slice.pack('C*'))
+        sleep 0.04
+      end
+      answer = shell.read(20.0) { |text| text.match?(/DFU: .*\n/) }[/DFU: .*/]
+      !answer.nil? && !answer.include?('error')
+    rescue Errno::ENXIO, Errno::EIO, Errno::ENOENT
+      false
+    end
+
+    def restart
+      shell = Shell.new(@port)
+      shell.reach_prompt or abort 'The app is on the board. Press RST to start it'
+      shell.enter('irb', 10.0, 'irb>')
+      shell.enter('Machine.reboot', 1.0, 'never')
+    rescue Errno::ENXIO, Errno::EIO
+      # The port goes away as the board restarts
+    end
+  end
+end
+
+KnockBoard::Sender.new(ARGV[0]).run
