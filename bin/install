@@ -1,0 +1,80 @@
+#!/usr/bin/env ruby
+# Sets up the Mac side of Knock Board: checks what it needs and adds its hooks
+# to the settings of Claude Code. Running it again changes nothing, and after
+# the repository has moved it points the hooks at the new place.
+#
+#   bin/install              add the hooks
+#   bin/install --uninstall  take them out again
+#   bin/install --settings PATH   use another settings file (for trying it out)
+require 'json'
+require 'fileutils'
+require 'shellwords'
+
+module KnockBoard
+  class Installer
+    ROOT = File.expand_path('..', __dir__)
+    # The hook of Claude Code and the state it reports to the board
+    STATES = { 'UserPromptSubmit' => 'working', 'Notification' => 'waiting', 'Stop' => 'done' }
+    # A hook of Knock Board, wherever its repository was when it was added
+    OURS = %r{/(?:knock-board|knocker)/notify\.rb['"]? (?:working|waiting|done)\z}
+
+    def initialize(arguments)
+      @uninstall = arguments.delete('--uninstall')
+      at = arguments.index('--settings')
+      @settings = File.expand_path(at ? arguments[at + 1] : '~/.claude/settings.json')
+    end
+
+    def run
+      check unless @uninstall
+      changed = rewrite_hooks
+      puts changed ? "Wrote #{@settings}" : "#{@settings} is already as it should be"
+      explain unless @uninstall
+    end
+
+    private
+
+    def check
+      abort 'Knock Board runs on macOS only' unless RUBY_PLATFORM.include?('darwin')
+      missing = []
+      missing << 'iTerm2' unless Dir.exist?('/Applications/iTerm.app') || Dir.exist?(File.expand_path('~/Applications/iTerm.app'))
+      missing << 'Swift (xcode-select --install)' unless system('xcrun', '--find', 'swift', out: File::NULL, err: File::NULL)
+      missing << 'Claude Code' unless Dir.exist?(File.dirname(@settings))
+      abort "Not found: #{missing.join(', ')}" unless missing.empty?
+    end
+
+    def rewrite_hooks
+      before = File.exist?(@settings) ? File.read(@settings) : '{}'
+      settings = JSON.parse(before)
+      hooks = settings['hooks'] ||= {}
+      STATES.each do |event, state|
+        entries = (hooks[event] || []).reject { |entry| Array(entry['hooks']).any? { |hook| hook['command'].to_s.match?(OURS) } }
+        entries << { 'hooks' => [{ 'type' => 'command', 'command' => command(state), 'timeout' => 5 }] } unless @uninstall
+        entries.empty? ? hooks.delete(event) : hooks[event] = entries
+      end
+      settings.delete('hooks') if hooks.empty?
+      return false if settings == JSON.parse(before)
+      FileUtils.cp(@settings, "#{@settings}.before-knock-board") if File.exist?(@settings)
+      File.write(@settings, "#{JSON.pretty_generate(settings)}\n")
+      true
+    end
+
+    def command(state)
+      "ruby #{Shellwords.escape(File.join(ROOT, 'notify.rb'))} #{state}"
+    end
+
+    def explain
+      puts <<~TEXT
+
+        What is left to do by hand:
+          1. Put the firmware and the app on the board (see README, bin/send)
+          2. System Settings > Keyboard > Dictation: set the shortcut to
+             "Press Right Command Key Twice" and the microphone to the Mac's own
+          3. Run the daemon and leave it running:  ruby #{File.join(ROOT, 'daemon.rb')}
+             macOS asks once to let it control iTerm; allow it
+          4. In each Claude Code that is already running, open /hooks or start it again
+      TEXT
+    end
+  end
+end
+
+KnockBoard::Installer.new(ARGV.dup).run
