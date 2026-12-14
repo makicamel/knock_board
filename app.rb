@@ -256,6 +256,12 @@ module KnockBoard
         @dictating = line.end_with?('on') if FRAMES_TO_TRUST_A_PRESS <= @frame - @toggled_at
         return
       end
+      # The tab in front in iTerm, however it was brought there
+      if line.start_with?('front ')
+        tab = line[6..].to_i - 1
+        @chosen = tab if 0 <= tab && tab < TAB_COUNT
+        return
+      end
       changed = @tabs.update(line)
       announce(changed[0], changed[1]) if changed
     end
