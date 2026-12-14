@@ -4,9 +4,9 @@ require 'json'
 # Called from Claude Code hooks. Tells the daemon (daemon.rb) the state of
 # the iTerm tab this runs in.
 #   ruby notify.rb working|waiting|done|idle
-module Knocker
+module KnockBoard
   class Notifier
-    FIFO = '/tmp/knocker.fifo'
+    FIFO = '/tmp/knock-board.fifo'
 
     def initialize(state)
       @state = state
@@ -62,4 +62,4 @@ module Knocker
   end
 end
 
-Knocker::Notifier.new(ARGV[0]).run
+KnockBoard::Notifier.new(ARGV[0]).run
