@@ -3,9 +3,9 @@
 # opening the serial port at once would collide, so only this opens it.
 # It also tells the board which iTerm tabs Claude Code is running in.
 #   ruby daemon.rb [/dev/cu.usbmodemXXXX]
-module Knocker
+module KnockBoard
   class Daemon
-    FIFO = '/tmp/knocker.fifo'
+    FIFO = '/tmp/knock-board.fifo'
     TAB_COUNT = 8
     SECONDS_BETWEEN_LOOKS = 5
     # One line a session: the position of its tab and its terminal device
@@ -147,4 +147,4 @@ module Knocker
   end
 end
 
-Knocker::Daemon.new(ARGV[0]).run
+KnockBoard::Daemon.new(ARGV[0]).run

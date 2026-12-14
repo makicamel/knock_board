@@ -1,4 +1,4 @@
-# Knocker: an Adventure Board that is the way in to Claude Code.
+# Knock Board: an Adventure Board that is the way in to Claude Code.
 #
 #   A      start or stop dictation (right Command twice)
 #   B      Enter, ending dictation first when it is on
@@ -30,7 +30,7 @@ AdventureBoard.speaker
 GC.start
 require 'usb/hid'
 
-module Knocker
+module KnockBoard
   # iTerm's Command 9 means the last tab, so digits reach 8 tabs
   TAB_COUNT = 8
 
@@ -339,4 +339,4 @@ module Knocker
   end
 end
 
-Knocker::App.new.run
+KnockBoard::App.new.run
