@@ -24,12 +24,30 @@ module KnockBoard
         return out
       end tell
     APPLESCRIPT
+    # The number of the tab in front, or nothing while iTerm is not in front
+    FRONT_TAB_SCRIPT = <<~APPLESCRIPT
+      tell application "iTerm2"
+        if not frontmost then return ""
+        tell current window
+          set target to unique id of current session of current tab
+          set i to 0
+          repeat with t in tabs
+            set i to i + 1
+            repeat with s in sessions of t
+              if unique id of s is target then return i as text
+            end repeat
+          end repeat
+        end tell
+        return ""
+      end tell
+    APPLESCRIPT
 
     def initialize(port)
       @given_port = port
       @here = []
       @reported = []
       @heard = +''
+      @states = {}
     end
 
     def run
@@ -73,12 +91,30 @@ module KnockBoard
       at_exit { Process.kill('TERM', watcher) rescue nil }
     end
 
+    def remember(line)
+      tab, state = line.split
+      @states[tab] = state if tab.start_with?('tab')
+    end
+
+    # A tab that is done or waiting stays bright on the board until it is
+    # looked at. Choosing it on the board is one way; having it in front in
+    # iTerm is the other, and only the Mac knows about that one
+    def dim_tab_in_front(serial)
+      tab = "tab#{IO.popen(['osascript', '-e', FRONT_TAB_SCRIPT], err: File::NULL, &:read).to_i}"
+      return unless %w[done waiting].include?(@states[tab])
+      line = "#{tab} idle\n"
+      puts "-> #{line}"
+      remember(line)
+      serial.syswrite(line)
+    end
+
     def relay(fifo, serial)
       looked_at = Time.at(0)
       loop do
         if SECONDS_BETWEEN_LOOKS <= Time.now - looked_at
           looked_at = Time.now
           send_slowly(serial, presence)
+          dim_tab_in_front(serial)
         end
         readable, = IO.select([fifo, serial], nil, nil, 1)
         next unless readable
@@ -89,6 +125,7 @@ module KnockBoard
         # The dictation line repeats, so print it only when it changes
         puts "-> #{line}" unless line == @dictation
         @dictation = line if line.start_with?('dictation')
+        remember(line)
         serial.syswrite(line)
       end
     end
