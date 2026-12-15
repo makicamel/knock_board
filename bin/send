@@ -1,10 +1,8 @@
 #!/usr/bin/env ruby
-# Compiles app.rb and puts it on the board as /home/app.mrb, then restarts the
-# board so that the app starts. Stop the daemon first; it holds the port.
+# Puts app.rb on the board as /home/app.rb, then restarts the board so that
+# the app starts. Stop the daemon first; it holds the port.
 #
 #   bin/send [/dev/cu.usbmodemXXXX]
-#
-# The compiler is the mrbc of PicoRuby, taken from MRBC or from PATH.
 require 'zlib'
 
 module KnockBoard
@@ -92,7 +90,9 @@ module KnockBoard
 
   class Sender
     ROOT = File.expand_path('..', __dir__)
-    ON_BOARD = '/home/app.mrb'
+    ON_BOARD = '/home/app.rb'
+    # What earlier versions put there
+    COMPILED_ON_BOARD = '/home/app.mrb'
     TRIES = 4
     BYTES_AT_A_TIME = 64
 
@@ -103,34 +103,27 @@ module KnockBoard
     def run
       abort 'The board is not connected' unless @port && File.exist?(@port)
       abort 'The daemon is running and holds the port. Stop it first' if system('pgrep', '-f', 'ruby .*daemon\.rb', out: File::NULL)
-      bytecode = compile
+      source = File.binread(File.join(ROOT, 'app.rb'))
       TRIES.times do |try|
-        break if send(bytecode)
+        break if send(source)
         abort "Could not put the app on the board. Press RST on the board and run this again" if try == TRIES - 1
         sleep 4
       end
       restart
-      puts "Put #{bytecode.bytesize} bytes on the board as #{ON_BOARD} and restarted it"
+      puts "Put #{source.bytesize} bytes on the board as #{ON_BOARD} and restarted it"
     end
 
     private
 
-    def compile
-      compiler = ENV['MRBC'] || 'mrbc'
-      built = File.join(ROOT, 'app.mrb')
-      system(compiler, '-o', built, File.join(ROOT, 'app.rb')) or
-        abort 'Could not compile app.rb. Put the mrbc of PicoRuby on PATH or give its path in MRBC'
-      File.binread(built)
-    end
-
     # The old file is removed first; written over, it is sometimes left as it was
-    def send(bytecode)
+    def send(source)
       shell = Shell.new(@port)
       return false unless shell.reach_prompt
       shell.enter("rm #{ON_BOARD}", 8.0, Shell::PROMPT)
+      shell.enter("rm #{COMPILED_ON_BOARD}", 8.0, Shell::PROMPT)
       return false unless shell.enter("dfucli #{ON_BOARD}", 6.0, 'reading header').include?('reading header')
-      header = ["DFU\0", 1, 'RITE', bytecode.bytesize, Zlib.crc32(bytecode), 0].pack('a4Ca4NNn')
-      (header + bytecode).bytes.each_slice(BYTES_AT_A_TIME) do |slice|
+      header = ["DFU\0", 1, 'RUBY', source.bytesize, Zlib.crc32(source), 0].pack('a4Ca4NNn')
+      (header + source).bytes.each_slice(BYTES_AT_A_TIME) do |slice|
         shell.write(slice.pack('C*'))
         sleep 0.04
       end
