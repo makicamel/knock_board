@@ -34,7 +34,7 @@ A tab that has finished or is waiting for permission or input goes back to the i
 
 ## Environment
 
-- macOS
+- macOS 14 or later
 - iTerm2
 - Ruby
 

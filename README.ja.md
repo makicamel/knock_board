@@ -34,7 +34,7 @@ LED マトリクスには Claude Code が動いているタブの番号を 4 つ
 
 ## 動作環境
 
-- macOS
+- macOS 14 以降
 - iTerm2
 - Ruby
 
