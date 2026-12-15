@@ -69,7 +69,7 @@ bin/send
 `app.rb` を Adventure Board の `/home/app.rb` に書き込んで、Adventure Board を再起動する。Adventure Board は起動時に `/home/app.rb` を自動で実行する。
 
 - Adventure Board のポートは自動で検出する。Adventure Board を複数接続しているときは `bin/send /dev/cu.usbmodemXXXX` のように指定する
-- `daemon.rb` の実行中は書き込めない。先に停止する
+- `daemon.rb` の実行中は書き込めない。先に `bin/daemon stop` で停止する
 
 ### hooks の追加
 
@@ -90,11 +90,16 @@ bin/install
 - ショートカットを「右 Command キーを 2 回押す」にする
 - マイクの入力元が Mac のマイクであることを確認する
 
-### デーモンの起動
+## 起動と停止
 
 ```
-ruby daemon.rb
+bin/daemon start
 ```
+
+`daemon.rb` をバックグラウンドで起動する。`daemon.rb` の出力は `daemon.log` に追記する。
+
+- `bin/daemon stop` で停止する。`bin/daemon status` で動いているかどうかを表示する
+- ターミナルで動かしたいときは `ruby daemon.rb` で起動し、Ctrl-C で停止する
 
 Adventure Board を抜き差ししたときは自動で再接続する。はじめてタブを切り替えるときに macOS がターミナルアプリの操作の許可を求めるので、許可する。
 

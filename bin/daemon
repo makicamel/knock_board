@@ -1,0 +1,52 @@
+#!/usr/bin/env ruby
+# Starts daemon.rb in the background, writing what it prints to daemon.log,
+# and stops it again.
+#
+#   bin/daemon start [/dev/cu.usbmodemXXXX]
+#   bin/daemon stop
+#   bin/daemon status
+module KnockBoard
+  class DaemonControl
+    ROOT = File.expand_path('..', __dir__)
+    PID_FILE = '/tmp/knock_board.pid'
+    LOG = File.join(ROOT, 'daemon.log')
+
+    def run(command, port)
+      case command
+      when 'start' then start(port)
+      when 'stop' then stop
+      when 'status' then puts(running_pid ? "Running (pid #{running_pid})" : 'Not running')
+      else abort "Usage: bin/daemon start [/dev/cu.usbmodemXXXX] | stop | status"
+      end
+    end
+
+    private
+
+    def start(port)
+      abort "Already running (pid #{running_pid})" if running_pid
+      arguments = [RbConfig.ruby, File.join(ROOT, 'daemon.rb'), port].compact
+      # Its own process group, so that closing the terminal does not stop it
+      pid = spawn(*arguments, in: File::NULL, out: [LOG, 'a'], err: [:child, :out], pgroup: true)
+      Process.detach(pid)
+      File.write(PID_FILE, pid.to_s)
+      puts "Started (pid #{pid}). It writes to #{LOG}"
+    end
+
+    def stop
+      pid = running_pid or abort 'Not running'
+      Process.kill('TERM', pid)
+      File.delete(PID_FILE)
+      puts "Stopped (pid #{pid})"
+    end
+
+    def running_pid
+      pid = Integer(File.read(PID_FILE)) rescue (return nil)
+      Process.kill(0, pid)
+      pid
+    rescue Errno::ESRCH
+      nil
+    end
+  end
+end
+
+KnockBoard::DaemonControl.new.run(ARGV[0], ARGV[1])

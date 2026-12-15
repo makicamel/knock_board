@@ -69,7 +69,7 @@ bin/send
 It writes `app.rb` to `/home/app.rb` on the Adventure Board and restarts the board. The Adventure Board runs `/home/app.rb` automatically when it starts.
 
 - The port of the Adventure Board is detected automatically. When more than one board is connected, give the port, as in `bin/send /dev/cu.usbmodemXXXX`
-- It cannot write while `daemon.rb` is running. Stop it first
+- It cannot write while `daemon.rb` is running. Stop it first with `bin/daemon stop`
 
 ### Add the hooks
 
@@ -90,11 +90,16 @@ In System Settings, under Keyboard > Dictation:
 - Set the shortcut to "Press Right Command Key Twice"
 - Check that the microphone source is the Mac's microphone
 
-### Start the daemon
+## Start and stop
 
 ```
-ruby daemon.rb
+bin/daemon start
 ```
+
+It starts `daemon.rb` in the background and appends what `daemon.rb` prints to `daemon.log`.
+
+- `bin/daemon stop` stops it. `bin/daemon status` shows whether it is running
+- To run it in the terminal instead, start it with `ruby daemon.rb` and stop it with Ctrl-C
 
 It reconnects automatically when the Adventure Board is unplugged and plugged in again. The first time you switch tabs, macOS asks for permission to control the terminal app. Allow it.
 
