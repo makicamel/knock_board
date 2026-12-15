@@ -37,7 +37,7 @@ module KnockBoard
       abort 'Knock Board runs on macOS only' unless RUBY_PLATFORM.include?('darwin')
       missing = []
       missing << 'iTerm2' unless Dir.exist?('/Applications/iTerm.app') || Dir.exist?(File.expand_path('~/Applications/iTerm.app'))
-      missing << 'Swift (xcode-select --install)' unless system('xcrun', '--find', 'swift', out: File::NULL, err: File::NULL)
+      missing << 'Xcode Command Line Tools (xcode-select --install)' unless system('xcrun', '--find', 'swift', out: File::NULL, err: File::NULL)
       missing << 'Claude Code' unless Dir.exist?(File.dirname(@settings))
       abort "Not found: #{missing.join(', ')}" unless missing.empty?
     end
