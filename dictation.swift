@@ -2,17 +2,36 @@
 // and again every few seconds. The daemon runs this and passes the lines to
 // the board, which lights its dictation bar by them.
 //
-// While dictation is on, macOS shows its microphone mark in a floating window
-// that belongs to the app in front. Whether a microphone is in use does not
-// tell, because something keeps the built-in one open all the time.
-import CoreGraphics
+// While dictation is on, corespeechd takes in sound from the microphone.
+// Other processes keep the built-in microphone open all the time, so this
+// looks at corespeechd alone. Needs macOS 14 or later
+import CoreAudio
 import Foundation
 
-let floatingLayer = 3
+let speechBundleID = "com.apple.CoreSpeech"
 
-func markShown() -> Bool {
-    let windows = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]] ?? []
-    return windows.contains { ($0[kCGWindowLayer as String] as? Int) == floatingLayer }
+func property<T>(_ object: AudioObjectID, _ selector: AudioObjectPropertySelector, _ initial: T) -> T? {
+    var address = AudioObjectPropertyAddress(mSelector: selector, mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
+    var value = initial
+    var size = UInt32(MemoryLayout<T>.size)
+    return AudioObjectGetPropertyData(object, &address, 0, nil, &size, &value) == noErr ? value : nil
+}
+
+func audioProcesses() -> [AudioObjectID] {
+    let system = AudioObjectID(kAudioObjectSystemObject)
+    var address = AudioObjectPropertyAddress(mSelector: kAudioHardwarePropertyProcessObjectList, mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
+    var size: UInt32 = 0
+    guard AudioObjectGetPropertyDataSize(system, &address, 0, nil, &size) == noErr else { return [] }
+    var processes = [AudioObjectID](repeating: 0, count: Int(size) / MemoryLayout<AudioObjectID>.size)
+    guard AudioObjectGetPropertyData(system, &address, 0, nil, &size, &processes) == noErr else { return [] }
+    return processes
+}
+
+func speechTakingInSound() -> Bool {
+    audioProcesses().contains { process in
+        (property(process, kAudioProcessPropertyBundleID, "" as CFString) as String?) == speechBundleID
+            && property(process, kAudioProcessPropertyIsRunningInput, UInt32(0)) ?? 0 != 0
+    }
 }
 
 // The daemon writes "cancel" here when macOS has skipped the start of
@@ -28,14 +47,10 @@ Thread.detachNewThread {
 
 let secondsBetweenLooks = 0.2
 let looksBetweenRepeats = 25
-// The mark goes away for up to two seconds while words are being put in
-let looksBeforeOff = 13
 var reported: Bool? = nil
-var missing = looksBeforeOff
 var looks = 0
 while true {
-    missing = markShown() ? 0 : missing + 1
-    let now = missing < looksBeforeOff
+    let now = speechTakingInSound()
     if now != reported || looks % looksBetweenRepeats == 0 {
         print("dictation \(now ? "on" : "off")")
         fflush(stdout)
