@@ -206,6 +206,9 @@ module KnockBoard
     # The digits are in two rows of four, so up and down move by four
     FRAMES_TO_TRUST_A_PRESS = 120
     FRAMES_BETWEEN_PRESSES = 15
+    # A report of the tab in front that left the Mac before the press arrives
+    # after it, and would take the underline back
+    FRAMES_TO_TRUST_A_CHOICE = 40
     STEPS = { left: TAB_COUNT - 1, right: 1, up: TAB_COUNT - 4, down: 4 }
 
     def initialize
@@ -223,6 +226,7 @@ module KnockBoard
       @loaded = false
       @toggled_at = -FRAMES_TO_TRUST_A_PRESS
       @pressed_at = -FRAMES_BETWEEN_PRESSES
+      @chose_at = -FRAMES_TO_TRUST_A_CHOICE
     end
 
     def run
@@ -264,6 +268,7 @@ module KnockBoard
       end
       # The tab in front in iTerm, however it was brought there
       if line.start_with?('front ')
+        return if @frame - @chose_at < FRAMES_TO_TRUST_A_CHOICE
         tab = line[6..].to_i - 1
         @chosen = tab if 0 <= tab && tab < TAB_COUNT
         return
@@ -345,6 +350,7 @@ module KnockBoard
       end
       return unless @tabs.present?(tab)
       @chosen = tab
+      @chose_at = @frame
       puts "choose #{tab + 1}"
       @tabs.seen(tab)
     end

@@ -85,10 +85,11 @@ module KnockBoard
         @heard = @heard[(i + 1)..]
         tab = line[/\Achoose (\d)\z/, 1]
         next unless tab
-        # The board already shows this tab as chosen
-        @front = tab.to_i
         script = "tell application \"iTerm2\"\nactivate\ntell tab #{tab} of current window to select\nend tell"
         system('osascript', '-e', script, err: File::NULL, out: File::NULL)
+        # A look taken before this may have told the board otherwise, so the
+        # next look tells it again
+        @front = nil
       end
     end
 
