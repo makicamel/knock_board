@@ -5,7 +5,7 @@
 #   ruby daemon.rb [/dev/cu.usbmodemXXXX]
 module KnockBoard
   class Daemon
-    FIFO = '/tmp/knock-board.fifo'
+    FIFO = '/tmp/knock_board.fifo'
     TAB_COUNT = 8
     SECONDS_BETWEEN_LOOKS = 5
     SECONDS_BETWEEN_FRONT_LOOKS = 1

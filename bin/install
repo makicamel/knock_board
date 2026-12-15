@@ -16,7 +16,7 @@ module KnockBoard
     # The hook of Claude Code and the state it reports to the board
     STATES = { 'UserPromptSubmit' => 'working', 'Notification' => 'waiting', 'Stop' => 'done' }
     # A hook of Knock Board, wherever its repository was when it was added
-    OURS = %r{/(?:knock-board|knocker)/notify\.rb['"]? (?:working|waiting|done)\z}
+    OURS = %r{/(?:knock[-_]board|knocker)/notify\.rb['"]? (?:working|waiting|done)\z}
 
     def initialize(arguments)
       @uninstall = arguments.delete('--uninstall')
@@ -53,7 +53,7 @@ module KnockBoard
       end
       settings.delete('hooks') if hooks.empty?
       return false if settings == JSON.parse(before)
-      FileUtils.cp(@settings, "#{@settings}.before-knock-board") if File.exist?(@settings)
+      FileUtils.cp(@settings, "#{@settings}.before-knock_board") if File.exist?(@settings)
       File.write(@settings, "#{JSON.pretty_generate(settings)}\n")
       true
     end

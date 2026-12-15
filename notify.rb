@@ -6,7 +6,7 @@ require 'json'
 #   ruby notify.rb working|waiting|done|idle
 module KnockBoard
   class Notifier
-    FIFO = '/tmp/knock-board.fifo'
+    FIFO = '/tmp/knock_board.fifo'
 
     def initialize(state)
       @state = state
