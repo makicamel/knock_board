@@ -48,15 +48,15 @@ A tab that has finished or is waiting for permission or input goes back to the i
 
 ### Build the firmware
 
-The standard firmware of Adventure Board does not include `picoruby-usb-hid`, which sends keys from Ruby. Build [the `usb-mic` branch of makicamel/adventure-board-firmware](https://github.com/makicamel/adventure-board-firmware/tree/usb-mic) and write it to the board.
+The standard firmware of Adventure Board does not include `picoruby-usb-hid`, which sends keys from Ruby. Build [the `usb-hid` branch of makicamel/adventure-board-firmware](https://github.com/makicamel/adventure-board-firmware/tree/usb-hid) and write it to the board.
 
 ```
-git clone --recursive -b usb-mic https://github.com/makicamel/adventure-board-firmware.git
+git clone --recursive -b usb-hid https://github.com/makicamel/adventure-board-firmware.git
 cd adventure-board-firmware
-R2P2_USB_MIC=1 rake docker:r2p2:picoruby:pico2:prod
+R2P2_USB_HID=1 rake docker:r2p2:picoruby:pico2:prod
 ```
 
-The built `.uf2` is in `build/r2p2/picoruby/pico2-mic/prod/`. Hold BOOT on the Adventure Board, press and release RST, and copy the file to the "RP2350" drive that the Mac mounts. The files in `/home` are kept.
+The built `.uf2` is in `dist/picoruby-pico2-prod-hid/`. Hold BOOT on the Adventure Board, press and release RST, and copy the file to the "RP2350" drive that the Mac mounts. The files in `/home` are kept.
 
 ### Write the app
 

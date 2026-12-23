@@ -48,15 +48,15 @@ LED マトリクスには Claude Code が動いているタブの番号を 4 つ
 
 ### ファームウェアのビルド
 
-Adventure Board の標準のファームウェアには Ruby からキーを送信する `picoruby-usb-hid` が含まれていない。[makicamel/adventure-board-firmware の `usb-mic` ブランチ](https://github.com/makicamel/adventure-board-firmware/tree/usb-mic)をビルドして書き込む。
+Adventure Board の標準のファームウェアには Ruby からキーを送信する `picoruby-usb-hid` が含まれていない。[makicamel/adventure-board-firmware の `usb-hid` ブランチ](https://github.com/makicamel/adventure-board-firmware/tree/usb-hid)をビルドして書き込む。
 
 ```
-git clone --recursive -b usb-mic https://github.com/makicamel/adventure-board-firmware.git
+git clone --recursive -b usb-hid https://github.com/makicamel/adventure-board-firmware.git
 cd adventure-board-firmware
-R2P2_USB_MIC=1 rake docker:r2p2:picoruby:pico2:prod
+R2P2_USB_HID=1 rake docker:r2p2:picoruby:pico2:prod
 ```
 
-ビルドした `.uf2` は `build/r2p2/picoruby/pico2-mic/prod/` にある。Adventure Board の BOOT を押したまま RST を押して離し、Mac がマウントした「RP2350」のドライブにコピーする。`/home` のファイルは消えない。
+ビルドした `.uf2` は `dist/picoruby-pico2-prod-hid/` にある。Adventure Board の BOOT を押したまま RST を押して離し、Mac がマウントした「RP2350」のドライブにコピーする。`/home` のファイルは消えない。
 
 ### アプリの書き込み
 
