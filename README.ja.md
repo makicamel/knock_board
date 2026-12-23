@@ -177,7 +177,7 @@ flowchart RL
 | `bin/install` | Mac | Claude Code の設定に hooks を追加する |
 | `dictation.swift` | Mac | 音声入力が ON かどうかを監視する。`daemon.rb` が起動する |
 
-`notify.rb` と `daemon.rb` のあいだは名前つきパイプ（`/tmp/knock_board.fifo`）で接続する。Adventure Board の USB シリアルポートに接続できるプログラムは一度に 1 つなので、タブごとの hooks からは Adventure Board に直接送信せず、`daemon.rb` がまとめて送信する。
+`notify.rb` と `daemon.rb` のあいだは名前つきパイプ（`/tmp/knock_board.fifo`）で接続する。タブごとの hooks がそれぞれ Adventure Board の USB シリアルポートに接続すると、Adventure Board から届く文字をどのプロセスが受け取るか分からなくなる。そのため hooks からは Adventure Board に直接送信せず、ポートに接続するのは `daemon.rb` のみとし、`daemon.rb` がまとめて送信する。
 
 ## 制限事項
 

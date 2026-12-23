@@ -177,7 +177,7 @@ flowchart RL
 | `bin/install` | Mac | Adds the hooks to the settings of Claude Code |
 | `dictation.swift` | Mac | Watches whether dictation is on. Started by `daemon.rb` |
 
-`notify.rb` and `daemon.rb` are connected by a named pipe (`/tmp/knock_board.fifo`). Only one program at a time can connect to the USB serial port of the Adventure Board, so the hooks of each tab do not send to the board directly; `daemon.rb` sends for all of them.
+`notify.rb` and `daemon.rb` are connected by a named pipe (`/tmp/knock_board.fifo`). If the hooks of each tab opened the USB serial port of the Adventure Board themselves, what the board sends would go to whichever of them happened to read it. So the hooks do not send to the board directly; `daemon.rb` alone opens the port and sends for all of them.
 
 ## Limitations
 

@@ -1,6 +1,7 @@
 #!/usr/bin/env ruby
-# Sends the lines notify.rb writes to the board over USB serial. Several tabs
-# opening the serial port at once would collide, so only this opens it.
+# Sends the lines notify.rb writes to the board over USB serial. If every tab
+# opened the serial port, what the board sends would go to whichever of them
+# read it, so only this opens it.
 # It also tells the board which iTerm tabs Claude Code is running in.
 #   ruby daemon.rb [/dev/cu.usbmodemXXXX]
 module KnockBoard
