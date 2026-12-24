@@ -3,7 +3,10 @@
 # opened the serial port, what the board sends would go to whichever of them
 # read it, so only this opens it.
 # It also tells the board which iTerm tabs Claude Code is running in.
+# While the board is not connected the Mac makes the sounds of the board.
 #   ruby daemon.rb [/dev/cu.usbmodemXXXX]
+require_relative 'mac_speaker'
+
 module KnockBoard
   class Daemon
     FIFO = '/tmp/knock_board.fifo'
@@ -54,6 +57,9 @@ module KnockBoard
       @heard = +''
       @states = {}
       @unstuck_at = Time.at(0)
+      @looked_at = Time.at(0)
+      @front_looked_at = Time.at(0)
+      @speaker = MacSpeaker.new
     end
 
     def run
@@ -63,12 +69,12 @@ module KnockBoard
       fifo = File.open(FIFO, File::RDWR)
       watch_dictation
       loop do
-        serial = open_serial
+        serial = open_serial(fifo)
         begin
-          relay(fifo, serial)
+          loop { relay(fifo, serial) }
         rescue Errno::ENXIO, Errno::EIO, IOError
           # The board was unplugged or restarted
-          puts 'The board is gone. Waiting for it'
+          puts 'The board is gone'
           serial.close rescue nil
         end
       end
@@ -126,9 +132,15 @@ module KnockBoard
       serial.syswrite("again\n")
     end
 
-    def remember(line)
+    # The board sounds when a tab becomes done or waiting, and not when it
+    # is told so again. Without the board the Mac does the same
+    def remember(line, serial)
       tab, state = line.split
-      @states[tab] = state if tab.start_with?('tab')
+      return unless tab.start_with?('tab')
+      if serial.nil? && state != @states[tab] && @speaker.announce(tab.delete_prefix('tab').to_i, state)
+        puts "The Mac sounds for #{line}"
+      end
+      @states[tab] = state
     end
 
     # Tells the board which tab is in front in iTerm, so that its underline
@@ -143,42 +155,47 @@ module KnockBoard
       @front = front
       lines << "tab#{front} idle\n" if %w[done waiting].include?(@states["tab#{front}"])
       lines.each do |line|
+        remember(line, serial)
+        next unless serial
         # The front line repeats, so print it only when it changes
         puts "-> #{line}" unless line == @printed_front
         @printed_front = line if line.start_with?('front')
-        remember(line)
         serial.syswrite(line)
         sleep 0.1
       end
     end
 
+    # One round of looking and passing on, a second at the longest. While
+    # the board is not connected serial is nil. The looks go on then too:
+    # which tabs Claude Code is in gives a background job its tab, and a
+    # waiting tab that has been in front sounds when it waits again
     def relay(fifo, serial)
-      looked_at = Time.at(0)
-      front_looked_at = Time.at(0)
-      loop do
-        if SECONDS_BETWEEN_LOOKS <= Time.now - looked_at
-          looked_at = Time.now
-          send_slowly(serial, presence)
-          # The board forgets the tab in front when it restarts
-          @front = nil
-        end
-        if SECONDS_BETWEEN_FRONT_LOOKS <= Time.now - front_looked_at
-          front_looked_at = Time.now
-          follow_tab_in_front(serial)
-        end
-        readable, = IO.select([fifo, serial, @system_log], nil, nil, 1)
-        next unless readable
-        unstick(serial) if readable.include?(@system_log) && skipped_start?(@system_log.gets.to_s)
-        hear(serial.read_nonblock(4096, exception: false).to_s) if readable.include?(serial)
-        next unless readable.include?(fifo)
-        line = resolve(fifo.gets)
-        next unless line
-        # The dictation line repeats, so print it only when it changes
-        puts "-> #{line}" unless line == @dictation
-        @dictation = line if line.start_with?('dictation')
-        remember(line)
-        serial.syswrite(line)
+      if SECONDS_BETWEEN_LOOKS <= Time.now - @looked_at
+        @looked_at = Time.now
+        lines = presence
+        send_slowly(serial, lines) if serial
+        # The board forgets the tab in front when it restarts
+        @front = nil
       end
+      if SECONDS_BETWEEN_FRONT_LOOKS <= Time.now - @front_looked_at
+        @front_looked_at = Time.now
+        follow_tab_in_front(serial)
+      end
+      readable, = IO.select([fifo, serial, @system_log].compact, nil, nil, 1)
+      return unless readable
+      skipped = readable.include?(@system_log) && skipped_start?(@system_log.gets.to_s)
+      # Pressing again is for the board to do
+      unstick(serial) if skipped && serial
+      hear(serial.read_nonblock(4096, exception: false).to_s) if serial && readable.include?(serial)
+      return unless readable.include?(fifo)
+      line = resolve(fifo.gets)
+      return unless line
+      remember(line, serial)
+      return unless serial
+      # The dictation line repeats, so print it only when it changes
+      puts "-> #{line}" unless line == @dictation
+      @dictation = line if line.start_with?('dictation')
+      serial.syswrite(line)
     end
 
     # A line from a background job has no tab. Take the tab Claude Code is
@@ -214,22 +231,32 @@ module KnockBoard
       (1..TAB_COUNT).map { |tab| "tab#{tab} #{@here.include?(tab) ? 'here' : 'gone'}\n" }.join
     end
 
-    def open_serial
+    def connected_port
+      port = @given_port || Dir['/dev/cu.usbmodem*'].min
+      port if port && File.exist?(port)
+    end
+
+    # Waits for the board, the Mac making the sounds meanwhile
+    def open_serial(fifo)
+      puts 'The board is not connected. The Mac makes the sounds until it is' unless connected_port
       port = nil
-      sleep 1 until (port = @given_port || Dir['/dev/cu.usbmodem*'].min) && File.exist?(port)
+      relay(fifo, nil) until (port = connected_port)
       # The board takes a while to start its app after it appears
-      sleep 8
+      appeared_at = Time.now
+      relay(fifo, nil) while Time.now - appeared_at < 8
       serial = begin
         File.open(port, File::RDWR | File::NOCTTY | File::NONBLOCK)
       rescue Errno::EBUSY, Errno::ENOENT, Errno::ENXIO
         # Something else has the port, such as a serial console in a browser
         puts "Cannot open #{port}. Trying again"
-        return open_serial
+        return open_serial(fifo)
       end
       # macOS restores the settings on close, so set them after opening
       system('stty', '-f', port, '115200', 'raw', '-echo', 'clocal') || abort('stty failed')
       serial.sync = true
       puts "Sending to #{port}. Ctrl-C to stop"
+      # The board has just started, so tell it everything now
+      @looked_at = Time.at(0)
       serial
     end
   end
