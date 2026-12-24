@@ -101,7 +101,7 @@ It starts `daemon.rb` in the background and appends what `daemon.rb` prints to `
 - `bin/daemon stop` stops it. `bin/daemon status` shows whether it is running
 - To run it in the terminal instead, start it with `ruby daemon.rb` and stop it with Ctrl-C
 
-It reconnects automatically when the Adventure Board is unplugged and plugged in again. While the Adventure Board is not connected, the Mac plays the sounds for a tab that has finished or is waiting. The first time you switch tabs, macOS asks for permission to control the terminal app. Allow it.
+It reconnects automatically when the Adventure Board is unplugged and plugged in again. While the Adventure Board is not connected, even if another board is, the Mac plays the sounds for a tab that has finished or is waiting. The first time you switch tabs, macOS asks for permission to control the terminal app. Allow it.
 
 ## How it works
 
@@ -176,6 +176,7 @@ flowchart RL
 | `bin/send` | Mac | Writes the app to the Adventure Board |
 | `bin/install` | Mac | Adds the hooks to the settings of Claude Code |
 | `dictation.swift` | Mac | Watches whether dictation is on. Started by `daemon.rb` |
+| `board_port.rb` | Mac | Finds the USB serial port of the Adventure Board, so that another board that is connected is left alone. Used by `daemon.rb` and `bin/send` |
 | `mac_speaker.rb` | Mac | Plays the sounds of the Adventure Board on the Mac. Used by `daemon.rb` while the Adventure Board is not connected |
 
 `notify.rb` and `daemon.rb` are connected by a named pipe (`/tmp/knock_board.fifo`). If the hooks of each tab opened the USB serial port of the Adventure Board themselves, what the board sends would go to whichever of them happened to read it. So the hooks do not send to the board directly; `daemon.rb` alone opens the port and sends for all of them.

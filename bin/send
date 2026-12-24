@@ -4,6 +4,7 @@
 #
 #   bin/send [/dev/cu.usbmodemXXXX]
 require 'zlib'
+require_relative '../board_port'
 
 module KnockBoard
   # The shell of R2P2 on the board's serial port
@@ -97,7 +98,7 @@ module KnockBoard
     BYTES_AT_A_TIME = 64
 
     def initialize(port)
-      @port = port || Dir['/dev/cu.usbmodem*'].min
+      @port = port || BoardPort.find
     end
 
     def run

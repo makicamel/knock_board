@@ -4,7 +4,9 @@
 # read it, so only this opens it.
 # It also tells the board which iTerm tabs Claude Code is running in.
 # While the board is not connected the Mac makes the sounds of the board.
+# Another board that is connected is not taken for it, unless its port is given.
 #   ruby daemon.rb [/dev/cu.usbmodemXXXX]
+require_relative 'board_port'
 require_relative 'mac_speaker'
 
 module KnockBoard
@@ -232,8 +234,8 @@ module KnockBoard
     end
 
     def connected_port
-      port = @given_port || Dir['/dev/cu.usbmodem*'].min
-      port if port && File.exist?(port)
+      return BoardPort.find unless @given_port
+      @given_port if File.exist?(@given_port)
     end
 
     # Waits for the board, the Mac making the sounds meanwhile
