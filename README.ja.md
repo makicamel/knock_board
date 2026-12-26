@@ -101,7 +101,7 @@ bin/daemon start
 - `bin/daemon stop` で停止する。`bin/daemon status` で動いているかどうかを表示する
 - ターミナルで動かしたいときは `ruby daemon.rb` で起動し、Ctrl-C で停止する
 
-Adventure Board を抜き差ししたときは自動で再接続する。Adventure Board を接続していないあいだは、ほかのボードを接続していても、処理が終わったタブ、許可や入力を待っているタブの音を Mac で鳴らす。はじめてタブを切り替えるときに macOS がターミナルアプリの操作の許可を求めるので、許可する。
+Adventure Board は起動する前に接続しておく。起動時に見つからなければ、その回は Adventure Board を探さない。使うときは接続してから `bin/daemon stop` と `bin/daemon start` で起動し直す。起動時に見つかっていれば、抜き差ししたときは自動で再接続する。Adventure Board を接続していないあいだは、ほかのボードを接続していても、処理が終わったタブ、許可や入力を待っているタブの音を Mac で鳴らす。はじめてタブを切り替えるときに macOS がターミナルアプリの操作の許可を求めるので、許可する。
 
 ## しくみ
 

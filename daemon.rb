@@ -5,6 +5,7 @@
 # It also tells the board which iTerm tabs Claude Code is running in.
 # While the board is not connected the Mac makes the sounds of the board.
 # Another board that is connected is not taken for it, unless its port is given.
+# If the board is not there at the start, this run does not look for it again.
 #   ruby daemon.rb [/dev/cu.usbmodemXXXX]
 require_relative 'board_port'
 require_relative 'mac_speaker'
@@ -70,6 +71,7 @@ module KnockBoard
       # Read-write, so that the pipe stays open when no writer is left
       fifo = File.open(FIFO, File::RDWR)
       watch_dictation
+      sound_without_board(fifo) unless connected_port
       loop do
         serial = open_serial(fifo)
         begin
@@ -238,7 +240,14 @@ module KnockBoard
       @given_port if File.exist?(@given_port)
     end
 
-    # Waits for the board, the Mac making the sounds meanwhile
+    # For the rest of this run
+    def sound_without_board(fifo)
+      puts 'The board is not connected. The Mac makes the sounds. To use the board, connect it and start the daemon again'
+      loop { relay(fifo, nil) }
+    end
+
+    # Waits for the board that has gone to come back, as it does when it
+    # restarts, the Mac making the sounds meanwhile
     def open_serial(fifo)
       puts 'The board is not connected. The Mac makes the sounds until it is' unless connected_port
       port = nil

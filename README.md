@@ -101,7 +101,7 @@ It starts `daemon.rb` in the background and appends what `daemon.rb` prints to `
 - `bin/daemon stop` stops it. `bin/daemon status` shows whether it is running
 - To run it in the terminal instead, start it with `ruby daemon.rb` and stop it with Ctrl-C
 
-It reconnects automatically when the Adventure Board is unplugged and plugged in again. While the Adventure Board is not connected, even if another board is, the Mac plays the sounds for a tab that has finished or is waiting. The first time you switch tabs, macOS asks for permission to control the terminal app. Allow it.
+Connect the Adventure Board before starting it. If the Adventure Board is not found at the start, that run does not look for it again; to use it, connect it, then run `bin/daemon stop` and `bin/daemon start`. Once it has been found, it reconnects automatically when the Adventure Board is unplugged and plugged in again. While the Adventure Board is not connected, even if another board is, the Mac plays the sounds for a tab that has finished or is waiting. The first time you switch tabs, macOS asks for permission to control the terminal app. Allow it.
 
 ## How it works
 
