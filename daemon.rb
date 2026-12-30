@@ -3,10 +3,12 @@
 # opened the serial port, what the board sends would go to whichever of them
 # read it, so only this opens it.
 # It also tells the board which iTerm tabs Claude Code is running in.
-# While the board is not connected the Mac makes the sounds of the board.
+# While the board is not connected the Mac makes the sounds of the board, and
+# shows a notification with each.
 # Another board that is connected is not taken for it, unless its port is given.
 # If the board is not there at the start, this run does not look for it again.
 #   ruby daemon.rb [/dev/cu.usbmodemXXXX]
+require_relative 'banner'
 require_relative 'board_port'
 require_relative 'mac_speaker'
 
@@ -63,6 +65,7 @@ module KnockBoard
       @looked_at = Time.at(0)
       @front_looked_at = Time.at(0)
       @speaker = MacSpeaker.new
+      @banner = Banner.new
     end
 
     def run
@@ -137,12 +140,15 @@ module KnockBoard
     end
 
     # The board sounds when a tab becomes done or waiting, and not when it
-    # is told so again. Without the board the Mac does the same
+    # is told so again. Without the board the Mac does the same, and
+    # shows a notification
     def remember(line, serial)
       tab, state = line.split
       return unless tab.start_with?('tab')
-      if serial.nil? && state != @states[tab] && @speaker.announce(tab.delete_prefix('tab').to_i, state)
-        puts "The Mac sounds for #{line}"
+      if serial.nil? && state != @states[tab]
+        number = tab.delete_prefix('tab').to_i
+        @banner.show(number, state)
+        puts "The Mac sounds for #{line}" if @speaker.announce(number, state)
       end
       @states[tab] = state
     end

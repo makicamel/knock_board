@@ -101,7 +101,9 @@ bin/daemon start
 - `bin/daemon stop` で停止する。`bin/daemon status` で動いているかどうかを表示する
 - ターミナルで動かしたいときは `ruby daemon.rb` で起動し、Ctrl-C で停止する
 
-Adventure Board は起動する前に接続しておく。起動時に見つからなければ、その回は Adventure Board を探さない。使うときは接続してから `bin/daemon stop` と `bin/daemon start` で起動し直す。起動時に見つかっていれば、抜き差ししたときは自動で再接続する。Adventure Board を接続していないあいだは、ほかのボードを接続していても、処理が終わったタブ、許可や入力を待っているタブの音を Mac で鳴らす。はじめてタブを切り替えるときに macOS がターミナルアプリの操作の許可を求めるので、許可する。
+Adventure Board は起動する前に接続しておく。起動時に見つからなければ、その回は Adventure Board を探さない。使うときは接続してから `bin/daemon stop` と `bin/daemon start` で起動し直す。起動時に見つかっていれば、抜き差ししたときは自動で再接続する。Adventure Board を接続していないあいだは、処理が終わったタブ、許可や入力を待っているタブの音を Mac で鳴らし、タブの番号を macOS の通知で表示する。通知が表示されないときはスクリプトエディタで `display notification "test"` を一度実行し、通知を許可する。
+
+はじめてタブを切り替えるときに macOS がターミナルアプリの操作の許可を求めるので許可する。
 
 ## しくみ
 
@@ -176,8 +178,9 @@ flowchart RL
 | `bin/send` | Mac | アプリを Adventure Board に書き込む |
 | `bin/install` | Mac | Claude Code の設定に hooks を追加する |
 | `dictation.swift` | Mac | 音声入力が ON かどうかを監視する。`daemon.rb` が起動する |
-| `board_port.rb` | Mac | Adventure Board の USB シリアルポートを探す。ほかのボードを接続していてもそちらには触れない。`daemon.rb` と `bin/send` が使う |
+| `board_port.rb` | Mac | Adventure Board の USB シリアルポートを探す。`daemon.rb` と `bin/send` が使う |
 | `mac_speaker.rb` | Mac | Adventure Board の音を Mac で鳴らす。Adventure Board を接続していないあいだ `daemon.rb` が使う |
+| `banner.rb` | Mac | macOS の通知を表示する。Adventure Board を接続していないあいだ `daemon.rb` が使う |
 
 `notify.rb` と `daemon.rb` のあいだは名前つきパイプ（`/tmp/knock_board.fifo`）で接続する。タブごとの hooks がそれぞれ Adventure Board の USB シリアルポートに接続すると、Adventure Board から届く文字をどのプロセスが受け取るか分からなくなる。そのため hooks からは Adventure Board に直接送信せず、ポートに接続するのは `daemon.rb` のみとし、`daemon.rb` がまとめて送信する。
 
